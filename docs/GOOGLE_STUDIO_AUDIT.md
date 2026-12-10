@@ -86,6 +86,26 @@ The donor keeps `animeforge.drawing-project` version 1 while adding audio tracks
 
 A repair release needs reproducible install/build, typecheck, unit tests, browser smoke/E2E tests, server tests and updated documentation that distinguishes tested behavior from prototype-only behavior.
 
+## Follow-up: portable audio assets on the parity branch
+
+**Updated:** 2026-12-11  
+**Branch under test:** `parity/main-studio-foundation`  
+**Status:** Implemented in source; the Windows local run for this audio milestone is still pending.
+
+The original in-memory-only audio finding above describes the source inspected for the 2026-12-10 audit. A follow-up change on the isolated parity branch now adds:
+
+- IndexedDB database version 2 with a separate `audioAssets` object store; the existing `projects` store is preserved.
+- Stable per-track `assetId` references and source metadata (name, MIME type, byte size, SHA-256).
+- Persistence of imported audio files and microphone recordings as Blob assets, with decoded AudioBuffers kept in memory only as a runtime cache.
+- Portable `.animeforge` packages containing `animeforge-manifest.json`, `project.json` and available `assets/audio/<asset-id>.<extension>` files.
+- Package validation for entry paths, duplicate files, unsupported ZIP compression, file count/size ceilings and CRC; each audio asset is checked against SHA-256 before import and when restored.
+- Import of legacy JSON projects, with old audio tracks explicitly reported as missing until the user relinks the source file.
+- A safeguard that refuses to overwrite an existing asset ID with different audio bytes.
+
+The current acceptance suite adds ZIP-package unit tests and Playwright coverage for portable audio package import in a fresh browser profile and legacy JSON relinking. A successful CI run was observed for commit `8451d48110d6a1a47f3d113ca17a814c3879e2e6`; a subsequent change adds the asset-ID collision safeguard and must also remain green before this follow-up is considered verified.
+
+Remaining gaps: browser codec coverage is limited to the tested WAV fixture; asset garbage collection/reference counting is not implemented, so old blobs are retained intentionally; collaborative room snapshots do not transfer audio blobs; device-storage quota behavior and long-duration audio/video sync still need dedicated acceptance tests. This follow-up is donor-only and does not change the primary AnimeForge repository.
+
 ## Integration constraints
 
 1. Do not replace the main repository's Python project, CLI, renderer or server with the donor's Express application.
