@@ -1,6 +1,63 @@
 import { expect, test } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import WebSocket from "ws";
+
+function readStoredZipEntries(bytes: Buffer): Map<string, Buffer> {
+  let endOffset = -1;
+  for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 22 - 0xffff); offset--) {
+    if (bytes.readUInt32LE(offset) === 0x06054b50) {
+      endOffset = offset;
+      break;
+    }
+  }
+  if (endOffset < 0) throw new Error("ZIP end-of-central-directory record not found.");
+  const count = bytes.readUInt16LE(endOffset + 10);
+  let cursor = bytes.readUInt32LE(endOffset + 16);
+  const entries = new Map<string, Buffer>();
+  for (let index = 0; index < count; index++) {
+    if (bytes.readUInt32LE(cursor) !== 0x02014b50) throw new Error("Invalid ZIP central directory.");
+    const method = bytes.readUInt16LE(cursor + 10);
+    const compressedSize = bytes.readUInt32LE(cursor + 20);
+    const size = bytes.readUInt32LE(cursor + 24);
+    const nameLength = bytes.readUInt16LE(cursor + 28);
+    const extraLength = bytes.readUInt16LE(cursor + 30);
+    const commentLength = bytes.readUInt16LE(cursor + 32);
+    const localOffset = bytes.readUInt32LE(cursor + 42);
+    const name = bytes.toString("utf8", cursor + 46, cursor + 46 + nameLength);
+    if (method !== 0 || compressedSize !== size) throw new Error("Test helper only reads stored ZIP entries.");
+    const localNameLength = bytes.readUInt16LE(localOffset + 26);
+    const localExtraLength = bytes.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    entries.set(name, bytes.subarray(dataStart, dataStart + size));
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+function createTestWav(): Buffer {
+  const sampleRate = 22_050;
+  const sampleCount = Math.floor(sampleRate * 0.3);
+  const pcmBytes = sampleCount * 2;
+  const wav = Buffer.alloc(44 + pcmBytes);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + pcmBytes, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(pcmBytes, 40);
+  for (let i = 0; i < sampleCount; i++) {
+    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 12_000);
+    wav.writeInt16LE(sample, 44 + i * 2);
+  }
+  return wav;
+}
 
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
@@ -36,12 +93,16 @@ test("sample project can be saved and imported without losing its frames", async
   await page.locator("#saveProjectBtn").click();
   const download = await downloadPromise;
 
-  expect(download.suggestedFilename()).toMatch(/\.animeforge\.json$/);
+  expect(download.suggestedFilename()).toMatch(/\.animeforge$/);
   const filePath = await download.path();
   expect(filePath).not.toBeNull();
 
   const raw = await readFile(filePath!);
-  const project = JSON.parse(raw.toString("utf8"));
+  const entries = readStoredZipEntries(raw);
+  const manifest = JSON.parse(entries.get("animeforge-manifest.json")!.toString("utf8"));
+  const project = JSON.parse(entries.get("project.json")!.toString("utf8"));
+  expect(manifest.format).toBe("animeforge.project-package");
+  expect(manifest.version).toBe(1);
   expect(project.schema).toBe("animeforge.drawing-project");
   expect(project.frames).toHaveLength(8);
 
@@ -164,4 +225,83 @@ test("integrated timeline exposes every layer and keeps the advanced X-Sheet tra
   await expect(page.locator("#xsheetPanel")).toBeVisible();
   await expect(page.locator("#xsheetPanel")).toContainText("2.5D Camera");
   await expect(page.locator("#xsheetPanel")).toContainText("IK Rig / Mouth");
+});
+
+
+test("audio media survives portable save and import in a fresh browser profile", async ({ page, browser }) => {
+  await page.goto("/");
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "tone.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("tone.wav", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#saveProjectBtn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.animeforge$/);
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+
+  const entries = readStoredZipEntries(await readFile(filePath!));
+  const manifest = JSON.parse(entries.get("animeforge-manifest.json")!.toString("utf8"));
+  const project = JSON.parse(entries.get("project.json")!.toString("utf8"));
+  expect(manifest.audioAssets).toHaveLength(1);
+  const assetInfo = manifest.audioAssets[0];
+  expect(assetInfo.path).toMatch(/^assets\/audio\//);
+  expect(entries.get(assetInfo.path)).toHaveLength(assetInfo.size);
+  expect(project.audioTracks[0].assetId).toBe(assetInfo.assetId);
+
+  const isolatedContext = await browser.newContext();
+  try {
+    const importedPage = await isolatedContext.newPage();
+    await importedPage.goto("/");
+    await importedPage.locator("#fileMenuBtn").click();
+    await importedPage.locator("#openProjectBtn").click();
+    await importedPage.locator("#openProjectInput").setInputFiles(filePath!);
+    await expect(importedPage.locator("#audioStatus")).toContainText("tone.wav", { timeout: 10_000 });
+    await expect(importedPage.locator("#audioStatus")).not.toContainText("Media missing");
+  } finally {
+    await isolatedContext.close();
+  }
+});
+
+test("legacy JSON audio tracks can be relinked instead of silently appearing available", async ({ page, testInfo }) => {
+  await page.goto("/");
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  const legacyProject = await page.evaluate(() => {
+    const project = (window as unknown as { animeforge: { getProject: () => Record<string, unknown> } }).animeforge.getProject();
+    const audioTrack = {
+      id: "legacy-track-1",
+      name: "old-voice.wav",
+      durationSec: 1,
+      sampleRate: 22050,
+      peaks: [],
+      visemes: [],
+      volume: 1,
+      muted: false,
+      offsetFrames: 0,
+      trimStartSec: 0,
+      trimEndSec: 1,
+    };
+    return { ...project, audioTracks: [audioTrack], audio: audioTrack };
+  });
+  const legacyPath = testInfo.outputPath("legacy-audio-project.animeforge.json");
+  await writeFile(legacyPath, JSON.stringify(legacyProject));
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#openProjectBtn").click();
+  await page.locator("#openProjectInput").setInputFiles(legacyPath);
+  await expect(page.locator("#audioStatus")).toContainText("Media missing", { timeout: 10_000 });
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "replacement.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("replacement.wav", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
 });
