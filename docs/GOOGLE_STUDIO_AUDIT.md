@@ -140,6 +140,29 @@ GitHub Actions passed for the memory-budget follow-up: TypeScript, 25/25 unit te
 
 **Validation still required:** the user's Windows run covers the previous 14-test commit, not this newer memory-budget commit. Run the updated 16-test branch on Windows, then test on the lowest supported Android device. The 128 MiB value bounds retained AudioBuffers, but a single decode may temporarily allocate up to the 96 MiB per-track limit on top of the existing cache; it is not a hard browser-process memory ceiling.
 
+### Follow-up: shared multi-track timing and playback/export consistency
+
+**Updated:** 2026-12-11  
+**Branch:** `parity/main-studio-foundation`  
+**Code/test commit:** `f0f329505809a3f655e19bb203d9596bca33ae65`
+
+A multi-track correctness pass now uses one pure scheduling helper, `buildAudioPlaybackSchedule`, to intersect each clip with the requested timeline range and translate the resulting segment into a source-buffer offset. The helper is used by live playback and both WebM and MP4 audio export paths.
+
+Verified behavior added in this pass:
+
+- Positive and negative track offsets are resolved against trim start/end boundaries, including playback that begins partway through a clip.
+- Muted and zero-volume tracks are excluded from the mix; each audible track retains its own volume. Master volume is applied consistently to live playback, WebM and MP4.
+- Scrub preview no longer starts a sample at the exact trim end or plays past the track's trim end.
+- Loop playback reschedules the audible track slices when the animation wraps, rather than allowing audio to continue along the unlooped project timeline.
+- WebM audio sources are started after MediaRecorder begins capture to avoid dropping initial samples as recorder pre-roll.
+- MP4 offline mixing avoids allocating an OfflineAudioContext when no audio segments will be mixed.
+
+A new browser regression imports three audio tracks, stores independent offset, trim, volume and mute settings, saves and reopens the portable project, and checks that both audible tracks receive the expected source offsets, durations and gains. It also verifies that the muted third track is excluded and audio scheduling restarts after a loop boundary.
+
+GitHub Actions passed for commit `f0f329505809a3f655e19bb203d9596bca33ae65`: TypeScript passed, all 27 unit tests passed, the production build passed, and all 17 Playwright browser/server tests passed.
+
+**Still not verified:** rendered WebM/MP4 output with multiple audible tracks has not yet been decoded and compared against a reference mix; long-duration audio/video drift has not been measured; browser/device codec behavior and low-memory Android performance remain unverified. The scheduler tests validate timing plans, not the final acoustic output. The previously documented 128 MiB retained decoded-audio cache limit is not a strict peak-memory ceiling.
+
 ## Integration constraints
 
 1. Do not replace the main repository's Python project, CLI, renderer or server with the donor's Express application.
