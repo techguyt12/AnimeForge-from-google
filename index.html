@@ -4020,6 +4020,7 @@ import {
 
     let canvasStream=null,mixedStream=null,recorder=null;
     const audioNodesToStop=[];
+    const audioSourcesToSchedule=[];
     const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
     const totalExportSec=totalFrames/Math.max(1,project.fps||12);
     const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
@@ -4037,7 +4038,6 @@ import {
         if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
         if(audioCtx.state==="suspended")await audioCtx.resume();
         const dest=audioCtx.createMediaStreamDestination();
-        const audioStartTime=audioCtx.currentTime;
         for(const entry of audioSchedule){
           const audioTrack=audioTrackById.get(entry.trackId);
           const buf=audioTrack?.assetId?audioBuffers.get(audioTrack.assetId)||null:null;
@@ -4048,8 +4048,8 @@ import {
           src.buffer=buf;
           src.connect(gain);
           gain.connect(dest);
-          src.start(audioStartTime+entry.timelineStartSec,entry.bufferStartSec,entry.durationSec);
           audioNodesToStop.push(src);
+          audioSourcesToSchedule.push({source:src,entry});
         }
         if(audioNodesToStop.length){
           tracks.push(...dest.stream.getAudioTracks());
@@ -4090,6 +4090,12 @@ import {
 
     try{
       recorder.start(200);
+      // Start the audio clock only after MediaRecorder has entered its recording
+      // state, preventing the first scheduled samples from being lost as pre-roll.
+      const audioStartTime=audioCtx?.currentTime??0;
+      for(const item of audioSourcesToSchedule){
+        item.source.start(audioStartTime+item.entry.timelineStartSec,item.entry.bufferStartSec,item.entry.durationSec);
+      }
       const frameMs=1000/project.fps;
       const exportStart=performance.now();
       let step=0;
