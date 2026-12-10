@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import WebSocket from "ws";
 
@@ -57,6 +57,37 @@ function createTestWav(frequency = 440): Buffer {
     wav.writeInt16LE(sample, 44 + i * 2);
   }
   return wav;
+}
+
+async function deferNextAudioDecode(page: Page) {
+  await page.evaluate(() => {
+    const gate = { started: false, resume: null as (() => void) | null };
+    const original = AudioContext.prototype.decodeAudioData;
+    (window as unknown as { __audioDecodeGate: typeof gate }).__audioDecodeGate = gate;
+    Object.defineProperty(AudioContext.prototype, "decodeAudioData", {
+      configurable: true,
+      value: function(this: AudioContext, data: ArrayBuffer) {
+        gate.started = true;
+        return new Promise<AudioBuffer>((resolve, reject) => {
+          gate.resume = () => {
+            try {
+              Promise.resolve(original.call(this, data)).then(resolve, reject);
+            } catch (error) {
+              reject(error);
+            }
+          };
+        });
+      },
+    });
+  });
+}
+
+async function resumeDeferredAudioDecode(page: Page) {
+  await page.evaluate(() => {
+    const gate = (window as unknown as { __audioDecodeGate: { resume: (() => void) | null } }).__audioDecodeGate;
+    gate.resume?.();
+    gate.resume = null;
+  });
 }
 
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
@@ -227,6 +258,76 @@ test("integrated timeline exposes every layer and keeps the advanced X-Sheet tra
   await expect(page.locator("#xsheetPanel")).toContainText("IK Rig / Mouth");
 });
 
+
+test("an in-flight audio import stays attached to the track selected when import began", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "first.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(440),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("first.wav", { timeout: 10_000 });
+
+  await page.locator("#audioTrackTabs .add-tab").click();
+  const tabs = page.locator("#audioTrackTabs .audio-track-tab");
+  await expect(tabs).toHaveCount(3); // two tracks plus the add-track control
+  await tabs.nth(0).click();
+
+  await deferNextAudioDecode(page);
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "replacement.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(880),
+  });
+  await page.waitForFunction(() => (window as any).__audioDecodeGate?.started === true);
+
+  // Change selection while decoding is paused. The import must still target track 1.
+  await tabs.nth(1).click();
+  await resumeDeferredAudioDecode(page);
+
+  await expect(tabs.nth(0)).toContainText("replacement.wav", { timeout: 10_000 });
+  await tabs.nth(0).click();
+  await expect(page.locator("#audioStatus")).toContainText("replacement.wav");
+  await tabs.nth(1).click();
+  await expect(page.locator("#audioStatus")).toContainText("No audio loaded on this track.");
+});
+
+test("an audio import finishing after a project switch is discarded", async ({ page }) => {
+  await page.goto("/");
+  await deferNextAudioDecode(page);
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "stale.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(660),
+  });
+  await page.waitForFunction(() => (window as any).__audioDecodeGate?.started === true);
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+  await resumeDeferredAudioDecode(page);
+
+  await expect(page.locator("#audioStatus")).toContainText("No audio loaded on this track.");
+  const storedAudioCount = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("animeforge-studio-db");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains("audioAssets")) return 0;
+      const tx = db.transaction("audioAssets", "readonly");
+      const request = tx.objectStore("audioAssets").count();
+      return await new Promise<number>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+  expect(storedAudioCount).toBe(0);
+});
 
 test("audio media survives portable save and import in a fresh browser profile", async ({ page, browser }) => {
   await page.goto("/");
