@@ -110,10 +110,12 @@ export async function exportProjectMp4(
   );
   const totalDurationSec = totalSteps / fps;
 
-  // Do not attempt an in-memory export that could unexpectedly exhaust a small device.
-  const estimatedRgbaBytes = width * height * 4 * Math.min(totalSteps, 120);
-  if (estimatedRgbaBytes > 768 * 1024 * 1024) {
-    throw new Error("The MP4 render is too large for a safe in-memory export. Export a shorter section or smaller canvas.");
+  // BufferTarget keeps the encoded MP4 in memory. Estimate its upper-bound
+  // working size from the configured video/audio bitrates, not raw RGBA frame
+  // dimensions (only the current canvas frame is held by this exporter).
+  const estimatedOutputBytes = (totalDurationSec * 5_128_000) / 8;
+  if (estimatedOutputBytes > 256 * 1024 * 1024) {
+    throw new Error("The estimated MP4 file exceeds the 256 MiB in-memory export limit. Export a shorter section or smaller canvas.");
   }
 
   const mixedAudio = await mixAudioTracksOffline(
