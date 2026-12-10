@@ -711,7 +711,7 @@ import {
   const audioBuffers=new Map();
   const missingAudioTrackIds=new Set();
   let audioHydrationGeneration=0;
-  let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false;
+  let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
   let audioStripOpen=false, audioRecorder=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
   let viewFlipped=false, viewAngleDeg=0, rotateDrag=null, focusMode=false, spaceDown=false, spaceUsedForPan=false, soloLayerId=null;
