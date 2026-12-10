@@ -842,28 +842,41 @@ test("MP4 export decodes a real multi-track mix with offsets, trim, mute and mas
   await page.goto("/");
   const codecSupport = await page.evaluate(async () => {
     if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
-    try {
-      const [video, audio] = await Promise.all([
-        VideoEncoder.isConfigSupported({
-          codec: "avc1.42001f",
+    let videoSupported = false;
+    for (const codec of ["avc1.42001f", "avc1.4d002a"]) {
+      try {
+        const result = await VideoEncoder.isConfigSupported({
+          codec,
           width: 960,
           height: 540,
           bitrate: 800_000,
           framerate: 12,
-        }),
-        AudioEncoder.isConfigSupported({
-          codec: "mp4a.40.2",
-          numberOfChannels: 2,
-          sampleRate: 48_000,
-          bitrate: 128_000,
-        }),
-      ]);
-      return Boolean(video.supported && audio.supported);
+        });
+        if (result.supported) {
+          videoSupported = true;
+          break;
+        }
+      } catch {
+        // Try the next H.264 profile.
+      }
+    }
+    try {
+      const audio = await AudioEncoder.isConfigSupported({
+        codec: "mp4a.40.2",
+        numberOfChannels: 2,
+        sampleRate: 48_000,
+        bitrate: 128_000,
+      });
+      return videoSupported && Boolean(audio.supported);
     } catch {
       return false;
     }
   });
   test.skip(!codecSupport, "This browser does not expose both H.264 and AAC WebCodecs encoders.");
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
 
   const importTrack = async (name: string, frequency: number) => {
     await page.locator("#audioFileInput").setInputFiles({
