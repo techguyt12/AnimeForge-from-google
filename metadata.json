@@ -1,0 +1,6 @@
+{
+  "name": "AnimeForge",
+  "description": "A lightweight 2D animation studio with vector drawing, timeline editing and still-image reference guides.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
