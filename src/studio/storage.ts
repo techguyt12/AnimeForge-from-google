@@ -157,7 +157,6 @@ export async function saveLibraryProject(project: {
   updated_at: string;
   canvas: { width: number; height: number };
   frames: unknown[];
-  [key: string]: unknown;
 }): Promise<void> {
   const db = await openStudioDb();
   try {
