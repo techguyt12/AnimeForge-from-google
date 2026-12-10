@@ -359,7 +359,7 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
         <div id="fileMenuPopover" class="menu-popover" role="menu">
           <button id="newProjectBtn" type="button" role="menuitem"><span>New Project</span><span class="menu-hint">Blank</span></button>
           <button id="sampleProjectBtn" type="button" role="menuitem"><span>Open Sample</span><span class="menu-hint">8 frames</span></button>
-          <button id="openProjectBtn" type="button" role="menuitem"><span>Open File…</span><span class="menu-hint">.json</span></button>
+          <button id="openProjectBtn" type="button" role="menuitem"><span>Open File…</span><span class="menu-hint">.animeforge / .json</span></button>
           <div class="menu-sep"></div>
           <button id="libraryBtn" type="button" role="menuitem"><span>Project Library</span><span class="menu-hint">IndexedDB</span></button>
         </div>
@@ -392,7 +392,7 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
         </div>
       </div>
     </div>
-    <input id="openProjectInput" type="file" accept=".json,.animeforge,application/json" class="hidden">
+    <input id="openProjectInput" type="file" accept=".json,.animeforge,application/json,application/zip" class="hidden">
   </header>
   <main class="workspace">
     <aside class="toolbar" aria-label="Drawing tools">
@@ -687,6 +687,17 @@ import { encodeAnimatedGif } from "/src/studio/gifEncoder.ts";
 import { exportProjectMp4 } from "/src/studio/mp4Exporter.ts";
 import { drawRigPose, hitTestRigHandle } from "/src/studio/rigRenderer.ts";
 import { createStudioModals } from "/src/studio/modals.ts";
+import { createStoredZip, readStoredZip } from "/src/studio/projectPackage.ts";
+import {
+  createAudioAsset,
+  getAudioAsset,
+  saveAudioAsset,
+  saveAudioAssets,
+  sha256Blob,
+  MAX_AUDIO_ASSET_BYTES,
+  MAX_DECODED_AUDIO_BYTES,
+  MAX_PROJECT_PACKAGE_BYTES,
+} from "/src/studio/storage.ts";
 (() => {
   "use strict";
   let W = CANVAS_WIDTH, H = CANVAS_HEIGHT;
@@ -698,6 +709,8 @@ import { createStudioModals } from "/src/studio/modals.ts";
   let selectedReferenceId=null, referenceDrag=null, hoverPoint=null, panDrag=null, opacitySnapshotTaken=false, activeEraserPreview=null;
   let xsheetOpen=false, cameraPreviewEnabled=true, activeRigDrag=null, fxSnapshotTaken=false;
   const audioBuffers=new Map();
+  const missingAudioTrackIds=new Set();
+  let audioHydrationGeneration=0;
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false;
   let audioStripOpen=false, audioRecorder=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
@@ -737,6 +750,13 @@ import { createStudioModals } from "/src/studio/modals.ts";
     clearLayerBitmapCache();
     updateZoom(zoom);
     fitStageZoom();
+  }
+  function resetAudioRuntime(){
+    audioHydrationGeneration++;
+    audioBuffers.clear();
+    missingAudioTrackIds.clear();
+    activeTrackId=null;
+    loadedAudioBuffer=null;
   }
   function newProject(name="Untitled animation") {
     const layer=emptyLayer("Drawing", "layer-1");
@@ -2040,7 +2060,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
   function activeTrack(){
     if(!project?.audioTracks||!project.audioTracks.length){
       if(project?.audio){
-        const tr={id:"track-1",name:project.audio.name||"Track 1",durationSec:project.audio.durationSec||0,sampleRate:project.audio.sampleRate||44100,peaks:project.audio.peaks||[],visemes:project.audio.visemes||[],volume:1,muted:Boolean(audioMuted),offsetFrames:project.audio.offsetFrames||0,trimStartSec:project.audio.trimStartSec||0,trimEndSec:project.audio.trimEndSec||project.audio.durationSec||0};
+        const tr={id:"track-1",name:project.audio.name||"Track 1",durationSec:project.audio.durationSec||0,sampleRate:project.audio.sampleRate||44100,peaks:project.audio.peaks||[],visemes:project.audio.visemes||[],volume:1,muted:Boolean(audioMuted),offsetFrames:project.audio.offsetFrames||0,trimStartSec:project.audio.trimStartSec||0,trimEndSec:project.audio.trimEndSec||project.audio.durationSec||0,assetId:project.audio.assetId};
         project.audioTracks=[tr];
         activeTrackId=tr.id;
         return tr;
@@ -2058,6 +2078,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
         sampleRate:tr.sampleRate,
         peaks:tr.peaks,
         visemes:tr.visemes,
+        assetId:tr.assetId,
         offsetFrames:tr.offsetFrames,
         trimStartSec:tr.trimStartSec,
         trimEndSec:tr.trimEndSec
@@ -2081,9 +2102,11 @@ import { createStudioModals } from "/src/studio/modals.ts";
         const tab=document.createElement("button");
         tab.type="button";
         tab.className="audio-track-tab"+(t.id===(curTrack?.id)?" active":"")+(t.muted?" muted-tab":"");
-        tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}`;
-        tab.title=`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
-        tab.onclick=()=>{activeTrackId=t.id;drawAudioWaveform();};
+        const mediaMissing=(t.durationSec||0)>0&&!audioBuffers.has(t.id);
+        tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}${mediaMissing?" ⚠":""}`;
+        tab.title=mediaMissing?`${t.name}: media is missing. Select this track and use Import to relink the original audio file.`:`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
+        tab.setAttribute("aria-label",tab.title);
+        tab.onclick=()=>{activeTrackId=t.id;loadedAudioBuffer=audioBuffers.get(t.id)||null;drawAudioWaveform();};
         tabsBox.append(tab);
       });
       if(tracks.length<4){
@@ -2118,7 +2141,10 @@ import { createStudioModals } from "/src/studio/modals.ts";
       }
     }
 
-    if($("audioStatus"))$("audioStatus").textContent=audio&&audio.durationSec>0?`${audio.name} · ${audio.durationSec.toFixed(1)}s`:"No audio loaded on this track.";
+    const activeMediaMissing=Boolean(curTrack&&curTrack.durationSec>0&&!audioBuffers.has(curTrack.id));
+    if($("audioStatus"))$("audioStatus").textContent=audio&&audio.durationSec>0
+      ?`${audio.name} · ${audio.durationSec.toFixed(1)}s${activeMediaMissing?" · Media missing — select this track and Import to relink":""}`
+      :"No audio loaded on this track.";
     if($("audioOffsetInput")&&document.activeElement!==$("audioOffsetInput"))$("audioOffsetInput").value=String(clip?clip.offsetFrames:0);
     if($("audioTrimStartInput")&&clip&&clip.durationSec>0&&document.activeElement!==$("audioTrimStartInput"))$("audioTrimStartInput").value=String(Math.round((clip.trimStartSec/clip.durationSec)*100));
     if($("audioTrimEndInput")&&clip&&clip.durationSec>0&&document.activeElement!==$("audioTrimEndInput"))$("audioTrimEndInput").value=String(Math.round((clip.trimEndSec/clip.durationSec)*100));
@@ -3256,7 +3282,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
     drawAudioWaveform();
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
-  function setLoadedAudio(decoded,name){
+  function setLoadedAudio(decoded,name,asset){
     let tr=activeTrack();
     if(!tr){
       if(!project.audioTracks)project.audioTracks=[];
@@ -3267,10 +3293,12 @@ import { createStudioModals } from "/src/studio/modals.ts";
       tr.name=name;tr.durationSec=decoded.duration;tr.sampleRate=decoded.sampleRate;
       tr.trimStartSec=0;tr.trimEndSec=decoded.duration;tr.offsetFrames=0;
     }
+    tr.assetId=asset.assetId;
     const ch=decoded.getChannelData(0);
     tr.peaks=extractWaveformPeaks(ch,96);
     tr.visemes=detectVisemesFromSamples(ch,decoded.sampleRate,project.fps,project.frames.length);
     audioBuffers.set(tr.id,decoded);
+    missingAudioTrackIds.delete(tr.id);
     loadedAudioBuffer=decoded;
     syncLegacyAudio();
     if(!audioStripOpen)toggleAudioStrip(true);
@@ -3309,11 +3337,15 @@ import { createStudioModals } from "/src/studio/modals.ts";
     const file=e.target.files?.[0];if(!file)return;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-      const buf=await file.arrayBuffer();
-      const decoded=await audioCtx.decodeAudioData(buf);
+      if(file.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Audio files are limited to 64 MiB per track.");
+      if(!file.type.startsWith("audio/")&&!/\.(aac|aif|aiff|flac|m4a|mp3|ogg|opus|wav|webm)$/i.test(file.name))throw new Error("Please choose a supported audio file.");
+      const decoded=await audioCtx.decodeAudioData(await file.arrayBuffer());
+      if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded audio exceeds the 96 MiB memory limit for one track.");
+      const asset=await createAudioAsset(file,file.name,makeId("audio"));
+      await saveAudioAsset(asset);
       snapshot();
-      setLoadedAudio(decoded,file.name);
-      toast(`Loaded audio "${file.name}"`);
+      setLoadedAudio(decoded,file.name,asset);
+      toast(`Loaded and stored audio "${file.name}"`);
     }catch(err){toast("Could not decode audio file: "+(err?.message||"unsupported format"));}
     e.target.value="";
   };
@@ -3341,10 +3373,15 @@ import { createStudioModals } from "/src/studio/modals.ts";
           const blob=new Blob(recChunks,{type:rec.mimeType||"audio/webm"});
           if(!blob.size)return;
           if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+          if(blob.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Recording exceeds the 64 MiB per-track limit.");
           const decoded=await audioCtx.decodeAudioData(await blob.arrayBuffer());
+          if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded recording exceeds the 96 MiB memory limit for one track.");
+          const name=`mic-take-${project.frames.length}f.webm`;
+          const asset=await createAudioAsset(blob,name,makeId("audio"));
+          await saveAudioAsset(asset);
           snapshot();
-          setLoadedAudio(decoded,`mic-take-${project.frames.length}f.webm`);
-          toast(`Recorded ${decoded.duration.toFixed(1)}s audio`);
+          setLoadedAudio(decoded,name,asset);
+          toast(`Recorded and stored ${decoded.duration.toFixed(1)}s audio`);
         }catch(err){toast("Could not process mic recording: "+(err?.message||"error"));}
       };
       rec.start();
@@ -3397,13 +3434,14 @@ import { createStudioModals } from "/src/studio/modals.ts";
   if($("stripRemoveAudioBtn"))$("stripRemoveAudioBtn").onclick=()=>{
     const tr=activeTrack();if(!tr)return;
     stopPlaybackAudio();snapshot();
-    audioBuffers.delete(tr.id);
+    missingAudioTrackIds.delete(tr.id);
     if(project.audioTracks){
       project.audioTracks=project.audioTracks.filter(x=>x.id!==tr.id);
       activeTrackId=project.audioTracks[0]?.id||null;
     }
     syncLegacyAudio();
     if(!project.audioTracks?.length)loadedAudioBuffer=null;
+    else loadedAudioBuffer=audioBuffers.get(activeTrack()?.id)||null;
     markDirty(false,false);renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
   };
   if($("timelineWaveformCanvas")){
@@ -3632,19 +3670,168 @@ import { createStudioModals } from "/src/studio/modals.ts";
   }
   function loadNormalizedProject(rawObj){
     const data=normalizeProject(rawObj);validateProject(data);
-    stopPlayback();stopPlaybackAudio();loadedAudioBuffer=null;setViewAngle(0);
+    stopPlayback();stopPlaybackAudio();resetAudioRuntime();setViewAngle(0);
     clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
     if(data.canvas?.width&&data.canvas?.height&&(data.canvas.width!==W||data.canvas.height!==H))setStageResolution(data.canvas.width,data.canvas.height);
     project=data;currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId=project.frames[0].layers[0].id;selectedReferenceId=null;setSelection([]);
     $("projectName").value=project.name||"Opened project";$("canvasBackground").value=project.canvas.background||"#ffffff";
     undoStack=[];redoStack=[];dirty=false;$("saveStatus").textContent="Project opened";$("saveStatus").classList.remove("unsaved");$("fpsSelect").value=String(project.fps||12);
     persistLocalDraft();renderAll();
+    void restoreAudioAssetsForProject(project);
+  }
+  async function restoreAudioAssetsForProject(targetProject){
+    const generation=++audioHydrationGeneration;
+    const projectId=targetProject.project_id;
+    audioBuffers.clear();
+    missingAudioTrackIds.clear();
+    loadedAudioBuffer=null;
+    activeTrackId=targetProject.audioTracks?.[0]?.id||null;
+    let missingCount=0;
+    for(const track of targetProject.audioTracks||[]){
+      if(!(track.durationSec>0))continue;
+      if(!track.assetId){
+        missingAudioTrackIds.add(track.id);missingCount++;continue;
+      }
+      try{
+        const asset=await getAudioAsset(track.assetId);
+        if(!asset)throw new Error("Stored audio file not found.");
+        if(asset.size!==asset.blob.size||asset.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Stored audio file has an invalid size.");
+        const checksum=await sha256Blob(asset.blob);
+        if(checksum!==asset.sha256)throw new Error("Stored audio file failed its SHA-256 check.");
+        if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+        const decoded=await audioCtx.decodeAudioData(await asset.blob.arrayBuffer());
+        if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Stored audio exceeds the decoded memory limit.");
+        if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+        audioBuffers.set(track.id,decoded);
+      }catch(_){
+        if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+        missingAudioTrackIds.add(track.id);missingCount++;
+      }
+    }
+    if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+    const selected=activeTrack();
+    loadedAudioBuffer=selected?audioBuffers.get(selected.id)||null:null;
+    drawAudioWaveform();
+    if(missingCount)toast(`${missingCount} audio track${missingCount===1?"":"s"} need relinking. Select each track and use Import.`);
   }
   function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-  function saveProject(){try{project.name=$("projectName").value.trim()||"Untitled animation";project.updated_at=new Date().toISOString();validateProject(project);const serialized=JSON.stringify(project,null,2);if(new Blob([serialized]).size>MAX_PROJECT_FILE_BYTES)throw new Error("Project exceeds the 32 MiB save limit. Remove unused artwork or references before saving.");const blob=new Blob([serialized],{type:"application/json"});downloadBlob(blob,fileSafeName(project.name)+".animeforge.json");dirty=false;const recovered=persistLocalDraft();if(recovered){$("saveStatus").textContent="Project downloaded · local backup saved";$("saveStatus").classList.remove("unsaved");}else{$("saveStatus").classList.add("unsaved");}toast("Editable project downloaded");}catch(err){$("saveStatus").textContent="Project not saved · fix the reported limit";$("saveStatus").classList.add("unsaved");toast("Could not save project: "+err.message);}}
+  function audioAssetExtension(name,mimeType){
+    const allowed=new Set(["aac","aif","aiff","flac","m4a","mp3","ogg","oga","opus","wav","webm","mp4"]);
+    const match=String(name||"").match(/\.([a-z0-9]{1,8})$/i);
+    if(match&&allowed.has(match[1].toLowerCase()))return match[1].toLowerCase();
+    const byMime={"audio/aac":"aac","audio/flac":"flac","audio/mp4":"m4a","audio/mpeg":"mp3","audio/ogg":"ogg","audio/opus":"opus","audio/wav":"wav","audio/x-wav":"wav","audio/webm":"webm"};
+    return byMime[String(mimeType||"").split(";")[0].toLowerCase()]||"audio";
+  }
+  async function buildPortableProjectPackage(){
+    const packageProject=clone(project);
+    const projectText=JSON.stringify(packageProject,null,2);
+    const projectBlob=new Blob([projectText],{type:"application/json"});
+    if(projectBlob.size>MAX_PROJECT_FILE_BYTES)throw new Error("Project data exceeds the 32 MiB JSON safety limit.");
+    const entries=[{name:"project.json",blob:projectBlob}];
+    const audioAssets=[],includedIds=new Set();
+    for(const track of packageProject.audioTracks||[]){
+      if(!(track.durationSec>0))continue;
+      if(!track.assetId){
+        audioAssets.push({trackId:track.id,name:track.name||"Audio track",missing:true,path:null});
+        continue;
+      }
+      if(includedIds.has(track.assetId))continue;
+      includedIds.add(track.assetId);
+      const asset=await getAudioAsset(track.assetId);
+      if(!asset){
+        audioAssets.push({assetId:track.assetId,name:track.name||"Audio track",missing:true,path:null});
+        continue;
+      }
+      if(asset.size!==asset.blob.size||asset.size>MAX_AUDIO_ASSET_BYTES)throw new Error(`Audio media "${asset.name}" has an invalid stored size.`);
+      if(await sha256Blob(asset.blob)!==asset.sha256)throw new Error(`Audio media "${asset.name}" failed its SHA-256 integrity check. Re-import that track before saving.`);
+      const path=`assets/audio/${asset.assetId}.${audioAssetExtension(asset.name,asset.mimeType)}`;
+      audioAssets.push({assetId:asset.assetId,name:asset.name,mimeType:asset.mimeType,size:asset.size,sha256:asset.sha256,path});
+      entries.push({name:path,blob:asset.blob});
+    }
+    const manifest={format:"animeforge.project-package",version:1,createdAt:new Date().toISOString(),projectFile:"project.json",audioAssets};
+    entries.push({name:"animeforge-manifest.json",blob:new Blob([JSON.stringify(manifest,null,2)],{type:"application/json"})});
+    const blob=await createStoredZip(entries,MAX_PROJECT_PACKAGE_BYTES);
+    return {blob,missingAudioCount:audioAssets.filter(asset=>asset.missing).length};
+  }
+  async function saveProject(){
+    const button=$("saveProjectBtn"),originalText=button.textContent;
+    button.disabled=true;button.textContent="Packaging…";
+    try{
+      project.name=$("projectName").value.trim()||"Untitled animation";
+      project.updated_at=new Date().toISOString();
+      validateProject(project);
+      const result=await buildPortableProjectPackage();
+      downloadBlob(result.blob,fileSafeName(project.name)+".animeforge");
+      dirty=false;
+      const recovered=persistLocalDraft();
+      if(recovered){$("saveStatus").textContent="Portable package downloaded · local backup saved";$("saveStatus").classList.remove("unsaved");}
+      else $("saveStatus").classList.add("unsaved");
+      toast(result.missingAudioCount
+        ?`Project packaged, but ${result.missingAudioCount} audio track${result.missingAudioCount===1?" is":"s are"} missing media. Relink before sharing.`
+        :"Portable AnimeForge project package downloaded.");
+    }catch(err){
+      $("saveStatus").textContent="Project not saved · fix the reported issue";
+      $("saveStatus").classList.add("unsaved");
+      toast("Could not package project: "+(err?.message||"unknown error"));
+    }finally{
+      button.disabled=false;button.textContent=originalText;
+    }
+  }
+  async function importPortableProject(file){
+    const entries=await readStoredZip(file,MAX_PROJECT_PACKAGE_BYTES,16);
+    const manifestBytes=entries.get("animeforge-manifest.json");
+    const projectBytes=entries.get("project.json");
+    if(!manifestBytes||!projectBytes)throw new Error("AnimeForge package is missing its project manifest or project data.");
+    if(projectBytes.byteLength>MAX_PROJECT_FILE_BYTES)throw new Error("Project data exceeds the 32 MiB JSON safety limit.");
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    const manifest=JSON.parse(decoder.decode(manifestBytes));
+    if(manifest?.format!=="animeforge.project-package"||manifest.version!==1||manifest.projectFile!=="project.json")throw new Error("This AnimeForge package version is not supported.");
+    if(!Array.isArray(manifest.audioAssets)||manifest.audioAssets.length>4)throw new Error("The package contains an invalid audio asset list.");
+    const importedProject=normalizeProject(JSON.parse(decoder.decode(projectBytes)));
+    validateProject(importedProject);
+    const tracks=importedProject.audioTracks||[];
+    const trackAssetIds=new Set(tracks.map(track=>track.assetId).filter(Boolean));
+    const restoredAssets=[],knownAssetIds=new Set(),knownPaths=new Set(["project.json","animeforge-manifest.json"]);
+    for(const item of manifest.audioAssets){
+      if(!item||typeof item!=="object")throw new Error("The package contains invalid audio metadata.");
+      if(item.path===null){
+        if(item.assetId&&(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.assetId)||!trackAssetIds.has(item.assetId)))throw new Error("The package refers to an unknown audio track.");
+        continue;
+      }
+      if(typeof item.assetId!=="string"||!trackAssetIds.has(item.assetId)||knownAssetIds.has(item.assetId))throw new Error("The package contains an unreferenced or duplicate audio asset.");
+      if(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.assetId))throw new Error("The package contains an invalid audio asset ID.");
+      const expectedPath=`assets/audio/${item.assetId}.${audioAssetExtension(item.name,item.mimeType)}`;
+      if(item.path!==expectedPath||knownPaths.has(item.path))throw new Error("The package contains an unsafe or duplicate audio path.");
+      const bytes=entries.get(item.path);
+      if(!bytes||bytes.byteLength!==item.size||bytes.byteLength<=0||bytes.byteLength>MAX_AUDIO_ASSET_BYTES)throw new Error("An audio file is missing or exceeds its 64 MiB limit.");
+      const blob=new Blob([bytes],{type:typeof item.mimeType==="string"?item.mimeType:"application/octet-stream"});
+      const checksum=await sha256Blob(blob);
+      if(checksum!==item.sha256)throw new Error(`Audio media "${item.name||item.assetId}" failed its SHA-256 check.`);
+      const now=new Date().toISOString();
+      restoredAssets.push({assetId:item.assetId,name:String(item.name||"audio").slice(0,180),mimeType:blob.type||"application/octet-stream",size:blob.size,sha256:checksum,createdAt:now,updatedAt:now,blob});
+      knownAssetIds.add(item.assetId);knownPaths.add(item.path);
+    }
+    for(const track of tracks){
+      if(track.assetId&&!manifest.audioAssets.some(item=>item?.assetId===track.assetId))throw new Error("The package omitted audio media metadata for a referenced track.");
+    }
+    for(const path of entries.keys())if(!knownPaths.has(path))throw new Error("The package contains an unrecognised file: "+path);
+    await saveAudioAssets(restoredAssets);
+    loadNormalizedProject(importedProject);
+    toast("Portable project opened. Audio media restoration is being checked.");
+  }
+  async function openProjectFile(file){
+    if(file.size>MAX_PROJECT_PACKAGE_BYTES)throw new Error("Project file exceeds the 256 MiB package limit.");
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const isZip=bytes.length>=4&&bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===0x03&&bytes[3]===0x04;
+    if(isZip){await importPortableProject(new Blob([bytes]));return;}
+    if(bytes.byteLength>MAX_PROJECT_FILE_BYTES)throw new Error("Legacy JSON projects are limited to 32 MiB.");
+    const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    loadNormalizedProject(JSON.parse(raw));
+    toast("Legacy JSON project opened. Any audio media not embedded in it must be relinked.");
+  }
   $("projectName").oninput=()=>markDirty();
-  $("saveProjectBtn").onclick=saveProject;$("openProjectBtn").onclick=()=>$("openProjectInput").click();
-  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>MAX_PROJECT_FILE_BYTES)throw new Error("Project file exceeds the 32 MiB import limit.");const raw=await file.text();if(raw.length>MAX_PROJECT_FILE_BYTES)throw new Error("Project text exceeds the 32 MiB import limit.");loadNormalizedProject(JSON.parse(raw));toast("Project opened");}catch(err){toast("Could not open project: "+err.message);}e.target.value="";};
+  $("saveProjectBtn").onclick=()=>{void saveProject();};$("openProjectBtn").onclick=()=>$("openProjectInput").click();
+  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
   $("newProjectBtn").onclick=async()=>{if(dirty&&!await confirmDialog("Start a new project?","Unsaved edits stay in this browser. Save a project file if you want a permanent copy.","Continue"))return;modals.openNewProjectWizard();};
   async function exportWebM(){
     if(!window.MediaRecorder||!stage.captureStream){
@@ -3665,7 +3852,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
 
     let canvasStream=null,mixedStream=null,recorder=null;
     const audioNodesToStop=[];
-    const hasAudioTracks=Boolean(!audioMuted&&((project.audioTracks&&project.audioTracks.length)||loadedAudioBuffer));
+    const hasAudioTracks=Boolean(!audioMuted&&((project.audioTracks||[]).some(track=>audioBuffers.has(track.id))||loadedAudioBuffer));
     try{
       canvasStream=canvas.captureStream(project.fps);
       const tracks=[...canvasStream.getVideoTracks()];
@@ -3680,7 +3867,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
         const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
         for(const t of tracksToMix){
           if(t.muted)continue;
-          const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:loadedAudioBuffer);
+          const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
           if(!buf)continue;
           const clip=clampAudioClip(t);
           const offsetFrames=clip.offsetFrames||0;
@@ -3836,29 +4023,12 @@ import { createStudioModals } from "/src/studio/modals.ts";
   if($("exportMp4Btn"))$("exportMp4Btn").onclick=exportMp4;
   $("sampleProjectBtn").onclick=async()=>{
     if(dirty&&!await confirmDialog("Open the sample animation?","Your current project has unsaved edits. Save a project file first if you want to keep them.","Open sample"))return;
-    dismissQuickstart();stopPlayback();soloLayerId=null;loopStart=null;loopEnd=null;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
+    dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
     try{localStorage.removeItem(RECOVERY_KEY);localStorage.removeItem(RECOVERY_STATUS_KEY);}catch(_){}
     autosaveWarningShown=false;$("projectName").value=project.name;$("canvasBackground").value=project.canvas.background;$("fpsSelect").value=String(project.fps);$("saveStatus").textContent="Sample ready";$("saveStatus").classList.remove("unsaved");renderAll();toast("Editable sample ready · press Play");
   };
-  function zipU16(view,offset,value){view.setUint16(offset,value,true);}
-  function zipU32(view,offset,value){view.setUint32(offset,value>>>0,true);}
-  async function buildStoredZip(entries){
-    const localParts=[],centralParts=[];let localOffset=0,centralSize=0;
-    for(const entry of entries){
-      const nameBytes=new TextEncoder().encode(entry.name);
-      const bytes=new Uint8Array(await entry.blob.arrayBuffer());
-      const crc=zipCrc32(bytes),size=bytes.byteLength;
-      const local=new Uint8Array(30),localView=new DataView(local.buffer);
-      zipU32(localView,0,0x04034b50);zipU16(localView,4,20);zipU16(localView,6,0x0800);zipU16(localView,8,0);zipU16(localView,10,0);zipU16(localView,12,0x21);zipU32(localView,14,crc);zipU32(localView,18,size);zipU32(localView,22,size);zipU16(localView,26,nameBytes.length);zipU16(localView,28,0);
-      localParts.push(local,nameBytes,entry.blob);
-      const central=new Uint8Array(46),centralView=new DataView(central.buffer);
-      zipU32(centralView,0,0x02014b50);zipU16(centralView,4,20);zipU16(centralView,6,20);zipU16(centralView,8,0x0800);zipU16(centralView,10,0);zipU16(centralView,12,0);zipU16(centralView,14,0x21);zipU32(centralView,16,crc);zipU32(centralView,20,size);zipU32(centralView,24,size);zipU16(centralView,28,nameBytes.length);zipU16(centralView,30,0);zipU16(centralView,32,0);zipU16(centralView,34,0);zipU16(centralView,36,0);zipU32(centralView,38,0);zipU32(centralView,42,localOffset);
-      centralParts.push(central,nameBytes);localOffset+=30+nameBytes.length+size;centralSize+=46+nameBytes.length;
-    }
-    const end=new Uint8Array(22),endView=new DataView(end.buffer);
-    zipU32(endView,0,0x06054b50);zipU16(endView,4,0);zipU16(endView,6,0);zipU16(endView,8,entries.length);zipU16(endView,10,entries.length);zipU32(endView,12,centralSize);zipU32(endView,16,localOffset);zipU16(endView,20,0);
-    return new Blob([...localParts,...centralParts,end],{type:"application/zip"});
-  }
+  const buildStoredZip=createStoredZip;
+
   async function exportPngSequence(){
     const btn=$("exportSequenceBtn");if(playing)stopPlayback();btn.disabled=true;
     const originalHtml=btn.innerHTML,entries=[];let totalBytes=0,canvas=null,ctx=null;
@@ -4183,7 +4353,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
       dismissQuickstart();
       stopPlayback();
       stopPlaybackAudio();
-      loadedAudioBuffer = null;
+      resetAudioRuntime();
       soloLayerId = null;
       loopStart = null;
       loopEnd = null;
