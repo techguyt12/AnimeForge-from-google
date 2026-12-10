@@ -711,7 +711,7 @@ import {
   let xsheetOpen=false, cameraPreviewEnabled=true, activeRigDrag=null, fxSnapshotTaken=false;
   const audioBuffers=new Map();
   const missingAudioTrackIds=new Set();
-  let audioHydrationGeneration=0, audioOperationGeneration=0;
+  let audioHydrationGeneration=0, audioOperationGeneration=0, audioImportGeneration=0;
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
   let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
@@ -755,6 +755,7 @@ import {
   function resetAudioRuntime(){
     audioHydrationGeneration++;
     audioOperationGeneration++;
+    audioImportGeneration++;
     // A project switch invalidates pending imports/recordings. Stop microphone
     // capture now; the eventual onstop callback also checks its generation.
     if(audioRecorder&&audioRecorder.state!=="inactive"){
@@ -3307,8 +3308,8 @@ import {
     drawAudioWaveform();
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
-  function assertAudioImportTarget(projectId,trackId,generation){
-    if(generation!==audioOperationGeneration||!project||project.project_id!==projectId){
+  function assertAudioImportTarget(projectId,trackId,generation,importGeneration=null){
+    if(generation!==audioOperationGeneration||(importGeneration!==null&&importGeneration!==audioImportGeneration)||!project||project.project_id!==projectId){
       throw new Error("The active project changed while audio was being prepared. The file was not added.");
     }
     const tracks=project.audioTracks||[];
@@ -3379,6 +3380,7 @@ import {
     const targetProjectId=project.project_id;
     const targetTrackId=activeTrack()?.id||null;
     const operationGeneration=audioOperationGeneration;
+    const importGeneration=++audioImportGeneration;
     let savedAssetId=null;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -3386,12 +3388,12 @@ import {
       if(!file.type.startsWith("audio/")&&!/\.(aac|aif|aiff|flac|m4a|mp3|ogg|opus|wav|webm)$/i.test(file.name))throw new Error("Please choose a supported audio file.");
       const decoded=await audioCtx.decodeAudioData(await file.arrayBuffer());
       if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded audio exceeds the 96 MiB memory limit for one track.");
-      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
       const asset=await createAudioAsset(file,file.name,makeId("audio"));
-      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
       await saveAudioAsset(asset);
       savedAssetId=asset.assetId;
-      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
       snapshot();
       setLoadedAudio(decoded,file.name,asset,targetTrackId);
       savedAssetId=null;
