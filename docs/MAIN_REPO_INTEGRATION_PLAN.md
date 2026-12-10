@@ -38,11 +38,12 @@ The initial donor branch kept decoded `AudioBuffer` objects in a page-memory `Ma
 - Package import validates paths, ZIP CRC and audio SHA-256; older JSON projects remain importable and show missing media with a relink path.
 - The browser tests cover package save/import in a fresh profile and relinking a legacy JSON audio track.
 
-CI completed successfully for commit `ecfd916f359fe0912a889891dff311857d97b48f`: TypeScript passed, 25 unit tests passed, the production build passed, and all 8 Playwright browser/server tests passed. This includes portable audio package import in a fresh browser profile, legacy JSON relinking, and replacing audio followed by Undo/Redo. The user's Windows run is still required before accepting the milestone on the target PC.
+CI completed successfully for commit `ecfd916f359fe0912a889891dff311857d97b48f`: TypeScript passed, 25 unit tests passed, the production build passed, and all 8 Playwright browser/server tests passed. This includes portable audio package import in a fresh browser profile, legacy JSON relinking, and replacing audio followed by Undo/Redo. The user subsequently ran that baseline on Windows with 25/25 unit tests and 8/8 browser tests passing and a clean working tree. A later race-safety follow-up adds more browser cases; that newer code still needs its full CI run and a Windows validation pass.
 
 Remaining work before porting this into the main app:
 - Add safe asset reference accounting/garbage collection across projects, library records, recovery snapshots and undo history. Current implementation retains old blobs deliberately to avoid deleting media still referenced by a saved project.
-- Add device quota/full-storage failure tests and a clear storage usage/recovery UI.
+- Add device quota/full-storage failure tests and a clear storage usage/recovery UI. A synchronous IndexedDB write-failure regression test is now in the follow-up suite; broader browser quota and storage-pressure behavior remains unverified.
+- Validate asynchronous import cancellation: file imports retain their captured project/track target, project changes invalidate pending imports and microphone permissions, and failed post-persistence operations attempt to remove their just-created asset. These safeguards are implemented on the donor branch; the expanded CI and Windows regression runs remain required.
 - Extend tests to multiple tracks and prove offset/trim/mute/volume survive round-trip and playback/export.
 - Define how media is backed up in the Project Library and local recovery; the current separate IndexedDB store is shared on that browser profile.
 - Remote collaboration snapshots still do not carry audio blobs; collaborators must receive a portable package or relink media independently.
