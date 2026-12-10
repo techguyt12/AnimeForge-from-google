@@ -838,41 +838,14 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
   await page.locator("#playBtn").click();
 });
 
-test("MP4 export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
+test("WebM export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
   await page.goto("/");
-  const codecSupport = await page.evaluate(async () => {
-    if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
-    let videoSupported = false;
-    for (const codec of ["avc1.42001f", "avc1.4d002a"]) {
-      try {
-        const result = await VideoEncoder.isConfigSupported({
-          codec,
-          width: 960,
-          height: 540,
-          bitrate: 800_000,
-          framerate: 12,
-        });
-        if (result.supported) {
-          videoSupported = true;
-          break;
-        }
-      } catch {
-        // Try the next H.264 profile.
-      }
-    }
-    try {
-      const audio = await AudioEncoder.isConfigSupported({
-        codec: "mp4a.40.2",
-        numberOfChannels: 2,
-        sampleRate: 48_000,
-        bitrate: 128_000,
-      });
-      return videoSupported && Boolean(audio.supported);
-    } catch {
-      return false;
-    }
+  const codecSupport = await page.evaluate(() => {
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
+    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+      || MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus");
   });
-  test.skip(!codecSupport, "This browser does not expose both H.264 and AAC WebCodecs encoders.");
+  test.skip(!codecSupport, "This browser does not expose WebM recording with Opus audio.");
 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
@@ -926,14 +899,13 @@ test("MP4 export decodes a real multi-track mix with offsets, trim, mute and mas
 
   await page.locator("#exportMenuBtn").click();
   const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
-  await page.locator("#exportMp4Btn").click();
+  await page.locator("#exportVideoBtn").click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
+  expect(download.suggestedFilename()).toMatch(/\.webm$/);
   const filePath = await download.path();
   expect(filePath).not.toBeNull();
   const bytes = await readFile(filePath!);
   expect(bytes.byteLength).toBeGreaterThan(1_000);
-  expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
 
   const decoded = await page.evaluate(async (rawBytes: number[]) => {
     const context = new AudioContext();
