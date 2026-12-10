@@ -814,7 +814,7 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
   })));
   expect(restoredSettings).toEqual(expectedSettings);
 
-  await page.locator("#loopBtn").click();
+  // Loop playback is enabled by default; do not toggle it off before testing a wrap.
   await page.locator("#playBtn").click();
   await expect.poll(() => page.evaluate(() => (window as any).__audioStartCalls.length), { timeout: 4_000 }).toBeGreaterThanOrEqual(4);
 
