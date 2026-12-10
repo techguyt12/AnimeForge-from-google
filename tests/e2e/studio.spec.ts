@@ -314,6 +314,50 @@ test("late microphone permission from a replaced project cannot reset a newer re
   await expect(recordButton).toHaveText("■ Stop");
 });
 
+test("audio import reports IndexedDB quota failure without replacing existing media", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "kept.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(440),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("kept.wav", { timeout: 10_000 });
+
+  await page.evaluate(() => {
+    const proto = IDBObjectStore.prototype;
+    const original = proto.put;
+    let failed = false;
+    Object.defineProperty(proto, "put", {
+      configurable: true,
+      writable: true,
+      value: function(this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+        if (this.name === "audioAssets" && !failed) {
+          failed = true;
+          Object.defineProperty(proto, "put", {
+            configurable: true,
+            writable: true,
+            value: original,
+          });
+          throw new DOMException("Storage quota reached", "QuotaExceededError");
+        }
+        return original.apply(this, args);
+      },
+    });
+  });
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "must-not-replace.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(880),
+  });
+  await expect(page.locator("#toastMsg")).toContainText("Could not import audio file: Storage quota reached", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).toContainText("kept.wav");
+  await expect(page.locator("#audioStatus")).not.toContainText("must-not-replace.wav");
+  expect(pageErrors).toEqual([]);
+});
+
 test("an in-flight audio import stays attached to the track selected when import began", async ({ page }) => {
   await page.goto("/");
   await page.locator("#audioFileInput").setInputFiles({
