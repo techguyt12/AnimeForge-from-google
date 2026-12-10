@@ -226,7 +226,7 @@ body.audio-strip-open .timeline{grid-template-rows:44px auto minmax(0,1fr) 24px}
 .timeline-axis-label{display:flex;flex-direction:column;justify-content:center;padding:6px 12px;font-size:10px;font-weight:700;letter-spacing:.5px}
 .timeline-axis-label small{margin-top:3px;color:var(--muted);font-size:9px;font-weight:500;letter-spacing:0}
 .frame-ruler-cells,.timeline-track-cels{display:grid;grid-template-columns:var(--timeline-columns,64px);column-gap:4px;align-items:center}
-.frame-card{width:100%;min-width:0;height:52px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:3px;cursor:grab;position:relative;transition:border-color .14s,background .14s,box-shadow .14s}
+.frame-card{display:grid;grid-template-rows:29px 14px;gap:1px;width:100%;min-width:0;height:52px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:3px;cursor:grab;position:relative;transition:border-color .14s,background .14s,box-shadow .14s}
 .frame-card:hover{border-color:var(--muted);background:var(--panel3)}
 .frame-card:active{cursor:grabbing}
 .frame-card.selected{border:2px solid var(--accent);padding:2px;background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
@@ -234,7 +234,10 @@ body.audio-strip-open .timeline{grid-template-rows:44px auto minmax(0,1fr) 24px}
 .frame-card.in-loop::after{content:"";position:absolute;top:0;left:6px;right:6px;height:2px;background:var(--orange);border-radius:2px}
 .frame-card.dragging{opacity:.36}
 .frame-card.drag-over{border-color:var(--orange);box-shadow:0 0 0 2px rgba(244,183,104,.26)}
-.frame-card canvas{display:block;width:100%;height:29px;background:#fff;border-radius:3px}
+.frame-select{display:block;width:100%;height:29px;min-width:0;padding:0;border:0;border-radius:3px;background:transparent;overflow:hidden}
+.frame-select:hover{background:transparent;border-color:transparent}
+.frame-select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.frame-select canvas{display:block;width:100%;height:29px;background:#fff;border-radius:3px}
 .frame-num{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;color:var(--text);margin-top:1px;font-variant-numeric:tabular-nums;min-width:0}
 .frame-duration{color:var(--accent2);font-size:8px}
 .frame-hold-pill{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent2);border-radius:99px;padding:0 3px;font-size:8px;white-space:nowrap}
@@ -1452,13 +1455,10 @@ import { createStudioModals } from "/src/studio/modals.ts";
 
     project.frames.forEach((frame,i)=>{
       const card=document.createElement("div");
-      card.setAttribute("role","button");
-      card.tabIndex=i===currentFrame?0:-1;
+      card.setAttribute("role","group");
       card.className="frame-card"+(i===currentFrame?" selected":"")+(selectedFrameIndices.has(i)?" multi-selected":"")+(hasLoopRange&&i>=loopRange.start&&i<=loopRange.end?" in-loop":"");
       card.title="Frame "+(i+1)+" · Shift-click range · Ctrl/⌘-click toggle";
-      card.setAttribute("aria-label","Frame "+(i+1)+(i===currentFrame?", current":"")+(selectedFrameIndices.has(i)?", selected":""));
-      card.setAttribute("aria-current",String(i===currentFrame));
-      card.setAttribute("aria-pressed",String(selectedFrameIndices.has(i)));
+      card.setAttribute("aria-label","Frame "+(i+1));
       card.draggable=!playing;
       card.dataset.frameIndex=String(i);
 
@@ -1466,6 +1466,15 @@ import { createStudioModals } from "/src/studio/modals.ts";
       thumb.width=FRAME_THUMB_WIDTH;
       thumb.height=FRAME_THUMB_HEIGHT;
       thumb.dataset.frameIndex=String(i);
+      const selectButton=document.createElement("button");
+      selectButton.type="button";
+      selectButton.className="frame-select";
+      selectButton.setAttribute("aria-label","Select frame "+(i+1));
+      selectButton.setAttribute("aria-current",String(i===currentFrame));
+      selectButton.setAttribute("aria-pressed",String(selectedFrameIndices.has(i)));
+      selectButton.tabIndex=i===currentFrame?0:-1;
+      selectButton.title="Select frame "+(i+1);
+      selectButton.append(thumb);
       const num=document.createElement("div");
       num.className="frame-num";
       const number=document.createElement("span");
@@ -1489,8 +1498,8 @@ import { createStudioModals } from "/src/studio/modals.ts";
       holdPlus.onclick=event=>{event.stopPropagation();updateSingleFrameHold(i,1);};
       holdPill.append(holdMinus,holdValue,holdPlus);
       num.append(number,holdPill);
-      card.append(thumb,num);
-      card.onclick=event=>{selectFrameCard(Number(card.dataset.frameIndex),event);focusTimelineFrameCard(currentFrame);};
+      card.append(selectButton,num);
+      selectButton.onclick=event=>{selectFrameCard(Number(card.dataset.frameIndex),event);focusTimelineFrameCard(currentFrame);};
       card.addEventListener("dragstart",event=>{
         event.dataTransfer.effectAllowed="move";
         const dragIndices=selectedFrameIndices.has(i)?[...selectedFrameIndices].sort((a,b)=>a-b):[i];
@@ -1671,10 +1680,13 @@ import { createStudioModals } from "/src/studio/modals.ts";
       const selected=selectedFrameIndices.has(index),current=index===currentFrame;
       card.classList.toggle("selected",current);
       card.classList.toggle("multi-selected",selected);
-      card.setAttribute("aria-pressed",String(selected));
-      card.setAttribute("aria-current",String(current));
-      card.setAttribute("aria-label","Frame "+(index+1)+(current?", current":"")+(selected?", selected":""));
-      card.tabIndex=current?0:-1;
+      const button=card.querySelector(".frame-select");
+      if(button){
+        button.setAttribute("aria-pressed",String(selected));
+        button.setAttribute("aria-current",String(current));
+        button.setAttribute("aria-label","Select frame "+(index+1)+(current?", current":"")+(selected?", selected":""));
+        button.tabIndex=current?0:-1;
+      }
       card.draggable=!playing;
     }
     const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
@@ -1712,8 +1724,8 @@ import { createStudioModals } from "/src/studio/modals.ts";
     card?.scrollIntoView({block:"nearest",inline:"nearest"});
   }
   function focusTimelineFrameCard(index){
-    const card=$("framesStrip").querySelectorAll(".frame-card")[index];
-    card?.focus({preventScroll:true});
+    const button=$("framesStrip").querySelectorAll(".frame-select")[index];
+    button?.focus({preventScroll:true});
   }
   function focusTimelineCell(layerId,index){
     const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
@@ -1759,15 +1771,11 @@ import { createStudioModals } from "/src/studio/modals.ts";
       focusTimelineCell(selectedLayerId,currentFrame);
       return;
     }
-    const card=event.target?.closest?.(".frame-card");
-    if(!card||event.target!==card)return;
+    const selectButton=event.target?.closest?.(".frame-select");
+    if(!selectButton||event.target!==selectButton)return;
+    const card=selectButton.closest(".frame-card");
+    if(!card)return;
     let nextFrame=Number(card.dataset.frameIndex);
-    if(event.key==="Enter"||event.key===" "){
-      event.preventDefault();event.stopPropagation();
-      selectFrameCard(nextFrame,event);
-      focusTimelineFrameCard(currentFrame);
-      return;
-    }
     if(event.key==="ArrowLeft")nextFrame=Math.max(0,nextFrame-1);
     else if(event.key==="ArrowRight")nextFrame=Math.min(project.frames.length-1,nextFrame+1);
     else if(event.key==="Home")nextFrame=0;
