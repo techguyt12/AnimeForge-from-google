@@ -501,6 +501,30 @@ test("audio media survives portable save and import in a fresh browser profile",
   }
 });
 
+test("Project Library reopens the audio asset linked from its stored project", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "library-voice.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(550),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("library-voice.wav", { timeout: 10_000 });
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#libraryBtn").click();
+  const library = page.locator("#libraryModal");
+  const saveButton = library.getByRole("button", { name: "Save Current Project" });
+  await expect(saveButton).toBeVisible();
+  await saveButton.click();
+  await expect(library.locator(".af-list-row")).toHaveCount(1, { timeout: 10_000 });
+
+  // Opening the Library copy resets the in-memory AudioBuffer cache and must
+  // hydrate the original Blob by its stable assetId from IndexedDB.
+  await library.locator(".af-list-row").getByRole("button", { name: "Open" }).click();
+  await expect(page.locator("#audioStatus")).toContainText("library-voice.wav", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+});
+
 test("legacy JSON audio tracks can be relinked instead of silently appearing available", async ({ page }, testInfo) => {
   await page.goto("/");
   await page.locator("#fileMenuBtn").click();
