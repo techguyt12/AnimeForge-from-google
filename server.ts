@@ -358,8 +358,8 @@ Keep descriptions concise and artistic.`;
     app.use(vite.middlewares);
   }
 
-  httpServer.listen(PORT, "0.0.0.0", () => {
-    console.log(`AnimeForge server listening on http://0.0.0.0:${PORT}`);
+  httpServer.listen(PORT, "127.0.0.1", () => {
+    console.log(`AnimeForge server listening on http://127.0.0.1:${PORT}`);
   });
 }
 
