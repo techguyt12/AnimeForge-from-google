@@ -3421,13 +3421,15 @@ import {
     const targetProjectId=project.project_id;
     const targetTrackId=activeTrack()?.id||null;
     const operationGeneration=audioOperationGeneration;
+    let acquiredMicStream=null;
     audioMicRequestPending=true;
     $("recordAudioBtn").disabled=true;
     $("recordAudioBtn").textContent="Requesting…";
     try{
       const micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+      acquiredMicStream=micStream;
       try{assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);}
-      catch(err){micStream.getTracks().forEach(track=>track.stop());throw err;}
+      catch(err){micStream.getTracks().forEach(track=>track.stop());acquiredMicStream=null;throw err;}
       audioMicRequestPending=false;
       $("recordAudioBtn").disabled=false;
       const recChunks=[];
@@ -3471,6 +3473,9 @@ import {
       rec.start();
       toast("Recording mic… click Stop when done");
     }catch(err){
+      // Release the physical microphone even when MediaRecorder construction
+      // or start fails after permission has already been granted.
+      if(acquiredMicStream)acquiredMicStream.getTracks().forEach(track=>track.stop());
       // A late permission response from a project that has already been
       // replaced must not reset the controls for a newer recording session.
       if(operationGeneration!==audioOperationGeneration)return;
