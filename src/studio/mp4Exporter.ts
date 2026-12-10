@@ -46,8 +46,6 @@ export async function mixAudioTracksOffline(
     return null;
   }
 
-  const totalSamples = Math.max(sampleRate, Math.ceil(totalDurationSec * sampleRate));
-  const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
   const identifiedInputs = audioInputs.map((input, index) => ({
     ...input,
     id: "audio-" + index,
@@ -55,6 +53,12 @@ export async function mixAudioTracksOffline(
   }));
   const byId = new Map(identifiedInputs.map((input) => [input.id, input]));
   const schedule = buildAudioPlaybackSchedule(identifiedInputs, fps, 0, totalDurationSec);
+  if (!schedule.length) return null;
+
+  // Avoid allocating a potentially large OfflineAudioContext when all clips
+  // are muted, silent, outside the export range or otherwise unplayable.
+  const totalSamples = Math.max(sampleRate, Math.ceil(totalDurationSec * sampleRate));
+  const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
 
   for (const entry of schedule) {
     const input = byId.get(entry.trackId);
@@ -71,7 +75,6 @@ export async function mixAudioTracksOffline(
     source.start(entry.timelineStartSec, entry.bufferStartSec, entry.durationSec);
   }
 
-  if (!schedule.length) return null;
   return offline.startRendering();
 }
 
