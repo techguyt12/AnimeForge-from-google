@@ -841,7 +841,8 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
 test("offline multi-track mixer produces the expected PCM levels across trims and offsets", async ({ page }) => {
   await page.goto("/");
   const samples = await page.evaluate(async () => {
-    const { mixAudioTracksOffline } = await import("/src/studio/mp4Exporter.ts");
+    const modulePath: string = "/src/studio/mp4Exporter.ts";
+    const { mixAudioTracksOffline } = await import(modulePath);
     const makeBuffer = () => {
       const buffer = new AudioBuffer({
         length: 48_000,
