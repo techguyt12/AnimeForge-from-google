@@ -1,6 +1,24 @@
 const DB_NAME = "animeforge-studio-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECTS = "projects";
+const STORE_AUDIO_ASSETS = "audioAssets";
+
+export const MAX_AUDIO_ASSET_BYTES = 64 * 1024 * 1024;
+export const MAX_DECODED_AUDIO_BYTES = 96 * 1024 * 1024;
+export const MAX_PROJECT_PACKAGE_BYTES = 256 * 1024 * 1024;
+
+export interface AudioAssetRecord {
+  assetId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  createdAt: string;
+  updatedAt: string;
+  blob: Blob;
+}
+
+export interface NewAudioAsset extends AudioAssetRecord {}
 
 export interface LibraryProjectSummary {
   project_id: string;
@@ -24,10 +42,111 @@ function openStudioDb(): Promise<IDBDatabase> {
         const store = db.createObjectStore(STORE_PROJECTS, { keyPath: "project_id" });
         store.createIndex("updated_at", "updated_at", { unique: false });
       }
+      if (!db.objectStoreNames.contains(STORE_AUDIO_ASSETS)) {
+        const store = db.createObjectStore(STORE_AUDIO_ASSETS, { keyPath: "assetId" });
+        store.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error("Could not open IndexedDB."));
+    req.onblocked = () => reject(new Error("AnimeForge storage is busy in another tab. Close the other Studio tab and try again."));
   });
+}
+
+function waitForTransaction(tx: IDBTransaction, message: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error(message));
+    tx.onabort = () => reject(tx.error || new Error(message));
+  });
+}
+
+export async function sha256Blob(blob: Blob): Promise<string> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Secure file verification is unavailable in this browser. Open AnimeForge on localhost or HTTPS.");
+  }
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function createAudioAsset(
+  blob: Blob,
+  name: string,
+  assetId: string
+): Promise<NewAudioAsset> {
+  if (!(blob instanceof Blob) || blob.size <= 0) {
+    throw new Error("The selected audio file is empty or unreadable.");
+  }
+  if (blob.size > MAX_AUDIO_ASSET_BYTES) {
+    throw new Error("Audio files are limited to 64 MiB per track in this version.");
+  }
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(assetId)) {
+    throw new Error("The audio asset ID is invalid.");
+  }
+  const now = new Date().toISOString();
+  return {
+    assetId,
+    name: (name || "audio").slice(0, 180),
+    mimeType: blob.type || "application/octet-stream",
+    size: blob.size,
+    sha256: await sha256Blob(blob),
+    createdAt: now,
+    updatedAt: now,
+    blob,
+  };
+}
+
+export async function saveAudioAsset(asset: NewAudioAsset): Promise<void> {
+  await saveAudioAssets([asset]);
+}
+
+export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
+  if (!assets.length) return;
+  const ids = new Set<string>();
+  let totalBytes = 0;
+  for (const asset of assets) {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(asset.assetId) || ids.has(asset.assetId)) {
+      throw new Error("The project package contains an invalid or duplicate audio asset ID.");
+    }
+    ids.add(asset.assetId);
+    if (!(asset.blob instanceof Blob) || asset.blob.size !== asset.size || asset.size <= 0 || asset.size > MAX_AUDIO_ASSET_BYTES) {
+      throw new Error("An audio asset has an invalid size.");
+    }
+    totalBytes += asset.size;
+    if (totalBytes > MAX_PROJECT_PACKAGE_BYTES) {
+      throw new Error("Audio media exceeds the 256 MiB project package limit.");
+    }
+    if (!/^[a-f0-9]{64}$/i.test(asset.sha256)) {
+      throw new Error("An audio asset has an invalid SHA-256 checksum.");
+    }
+  }
+
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction(STORE_AUDIO_ASSETS, "readwrite");
+    const store = tx.objectStore(STORE_AUDIO_ASSETS);
+    for (const asset of assets) store.put(asset);
+    await waitForTransaction(tx, "Failed to store project audio media.");
+  } finally {
+    db.close();
+  }
+}
+
+export async function getAudioAsset(assetId: string): Promise<AudioAssetRecord | null> {
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(assetId)) return null;
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction(STORE_AUDIO_ASSETS, "readonly");
+    const req = tx.objectStore(STORE_AUDIO_ASSETS).get(assetId);
+    const result = await new Promise<AudioAssetRecord | null>((resolve, reject) => {
+      req.onsuccess = () => resolve((req.result as AudioAssetRecord | undefined) || null);
+      req.onerror = () => reject(req.error || new Error("Could not read stored audio media."));
+    });
+    await waitForTransaction(tx, "Could not finish reading stored audio media.");
+    return result;
+  } finally {
+    db.close();
+  }
 }
 
 export async function saveLibraryProject(project: {
@@ -36,64 +155,69 @@ export async function saveLibraryProject(project: {
   updated_at: string;
   canvas: { width: number; height: number };
   frames: unknown[];
+  [key: string]: unknown;
 }): Promise<void> {
   const db = await openStudioDb();
-  await new Promise<void>((resolve, reject) => {
+  try {
     const tx = db.transaction(STORE_PROJECTS, "readwrite");
-    const store = tx.objectStore(STORE_PROJECTS);
-    store.put({
+    tx.objectStore(STORE_PROJECTS).put({
       ...project,
       updated_at: project.updated_at || new Date().toISOString(),
     });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("Failed to save project to library."));
-  });
-  db.close();
+    await waitForTransaction(tx, "Failed to save project to library.");
+  } finally {
+    db.close();
+  }
 }
 
 export async function listLibraryProjects(): Promise<LibraryProjectSummary[]> {
   const db = await openStudioDb();
-  const rows = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+  try {
     const tx = db.transaction(STORE_PROJECTS, "readonly");
-    const store = tx.objectStore(STORE_PROJECTS);
-    const req = store.getAll();
-    req.onsuccess = () => resolve((req.result as Array<Record<string, unknown>>) || []);
-    req.onerror = () => reject(req.error || new Error("Failed to list library projects."));
-  });
-  db.close();
-  return rows
-    .map((p) => ({
-      project_id: String(p.project_id || ""),
-      name: String(p.name || "Untitled animation"),
-      updated_at: String(p.updated_at || ""),
-      frameCount: Array.isArray(p.frames) ? p.frames.length : 1,
-      width: Number((p.canvas as { width?: number } | undefined)?.width || 960),
-      height: Number((p.canvas as { height?: number } | undefined)?.height || 540),
-    }))
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const req = tx.objectStore(STORE_PROJECTS).getAll();
+    const rows = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+      req.onsuccess = () => resolve((req.result as Array<Record<string, unknown>>) || []);
+      req.onerror = () => reject(req.error || new Error("Failed to list library projects."));
+    });
+    await waitForTransaction(tx, "Could not finish listing library projects.");
+    return rows
+      .map((p) => ({
+        project_id: String(p.project_id || ""),
+        name: String(p.name || "Untitled animation"),
+        updated_at: String(p.updated_at || ""),
+        frameCount: Array.isArray(p.frames) ? p.frames.length : 1,
+        width: Number((p.canvas as { width?: number } | undefined)?.width || 960),
+        height: Number((p.canvas as { height?: number } | undefined)?.height || 540),
+      }))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  } finally {
+    db.close();
+  }
 }
 
 export async function loadLibraryProject<T = unknown>(projectId: string): Promise<T | null> {
   const db = await openStudioDb();
-  const item = await new Promise<T | null>((resolve, reject) => {
+  try {
     const tx = db.transaction(STORE_PROJECTS, "readonly");
-    const store = tx.objectStore(STORE_PROJECTS);
-    const req = store.get(projectId);
-    req.onsuccess = () => resolve((req.result as T) || null);
-    req.onerror = () => reject(req.error || new Error("Failed to load library project."));
-  });
-  db.close();
-  return item;
+    const req = tx.objectStore(STORE_PROJECTS).get(projectId);
+    const item = await new Promise<T | null>((resolve, reject) => {
+      req.onsuccess = () => resolve((req.result as T) || null);
+      req.onerror = () => reject(req.error || new Error("Failed to load library project."));
+    });
+    await waitForTransaction(tx, "Could not finish loading library project.");
+    return item;
+  } finally {
+    db.close();
+  }
 }
 
 export async function deleteLibraryProject(projectId: string): Promise<void> {
   const db = await openStudioDb();
-  await new Promise<void>((resolve, reject) => {
+  try {
     const tx = db.transaction(STORE_PROJECTS, "readwrite");
-    const store = tx.objectStore(STORE_PROJECTS);
-    store.delete(projectId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("Failed to delete library project."));
-  });
-  db.close();
+    tx.objectStore(STORE_PROJECTS).delete(projectId);
+    await waitForTransaction(tx, "Failed to delete library project.");
+  } finally {
+    db.close();
+  }
 }
