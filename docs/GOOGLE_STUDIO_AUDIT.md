@@ -102,7 +102,7 @@ The original in-memory-only audio finding above describes the source inspected f
 - Import of legacy JSON projects, with old audio tracks explicitly reported as missing until the user relinks the source file.
 - A safeguard that refuses to overwrite an existing asset ID with different audio bytes.
 
-The current acceptance suite adds ZIP-package unit tests and Playwright coverage for portable audio package import in a fresh browser profile and legacy JSON relinking. A successful CI run was observed for commit `8451d48110d6a1a47f3d113ca17a814c3879e2e6`; a subsequent change adds the asset-ID collision safeguard and must also remain green before this follow-up is considered verified.
+The current acceptance suite adds ZIP-package unit tests and Playwright coverage for portable audio package import in a fresh browser profile, legacy JSON relinking and audio replacement Undo/Redo. CI completed successfully for commit `ecfd916f359fe0912a889891dff311857d97b48f`: 25 unit tests passed, the production build passed, and all 8 Playwright browser/server tests passed. This verifies the donor branch test paths, not every codec or target device.
 
 Remaining gaps: browser codec coverage is limited to the tested WAV fixture; asset garbage collection/reference counting is not implemented, so old blobs are retained intentionally; collaborative room snapshots do not transfer audio blobs; device-storage quota behavior and long-duration audio/video sync still need dedicated acceptance tests. This follow-up is donor-only and does not change the primary AnimeForge repository.
 
