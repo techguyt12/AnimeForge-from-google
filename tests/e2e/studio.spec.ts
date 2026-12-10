@@ -35,6 +35,7 @@ test("sample project can be saved and imported without losing its frames", async
   expect(project.schema).toBe("animeforge.drawing-project");
   expect(project.frames).toHaveLength(8);
 
+  await page.locator("#fileMenuBtn").click();
   await page.locator("#openProjectBtn").click();
   await page.locator("#openProjectInput").setInputFiles(filePath!);
   await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
