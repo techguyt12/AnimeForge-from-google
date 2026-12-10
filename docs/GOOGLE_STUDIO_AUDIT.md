@@ -102,9 +102,25 @@ The original in-memory-only audio finding above describes the source inspected f
 - Import of legacy JSON projects, with old audio tracks explicitly reported as missing until the user relinks the source file.
 - A safeguard that refuses to overwrite an existing asset ID with different audio bytes.
 
-The current acceptance suite adds ZIP-package unit tests and Playwright coverage for portable audio package import in a fresh browser profile, legacy JSON relinking and audio replacement Undo/Redo. CI completed successfully for commit `ecfd916f359fe0912a889891dff311857d97b48f`: 25 unit tests passed, the production build passed, and all 8 Playwright browser/server tests passed. This verifies the donor branch test paths, not every codec or target device.
+The acceptance suite adds ZIP-package unit tests and Playwright coverage for portable audio package import in a fresh browser profile, legacy JSON relinking and audio replacement Undo/Redo. CI completed successfully for commit `ecfd916f359fe0912a889891dff311857d97b48f`: 25 unit tests passed, the production build passed, and all 8 Playwright browser/server tests passed. The user also ran that version on Windows: TypeScript, 25 unit tests, production build and 8 browser tests passed, with a clean working tree. This verifies the tested donor paths, not every codec or target device.
 
-Remaining gaps: browser codec coverage is limited to the tested WAV fixture; asset garbage collection/reference counting is not implemented, so old blobs are retained intentionally; collaborative room snapshots do not transfer audio blobs; device-storage quota behavior and long-duration audio/video sync still need dedicated acceptance tests. This follow-up is donor-only and does not change the primary AnimeForge repository.
+### Follow-up: asynchronous import and storage failure safeguards
+
+**Updated:** 2026-12-11  
+**Branch:** `parity/main-studio-foundation`
+
+A second reliability pass addresses asynchronous operations that can finish after the user changes projects or tracks:
+
+- Audio import captures its destination project and track before decoding. It checks that identity before and after persistence, and cancels the operation if the destination no longer exists or a newer file import supersedes it.
+- If an audio Blob was persisted but the project/track check subsequently fails, the just-created asset is rolled back instead of being left as a newly orphaned record.
+- Microphone capture applies the same project/track identity checks. Project switches stop active capture, invalidate pending microphone permission requests, and prevent a late permission response from resetting the controls of a newer recording.
+- IndexedDB connections close on version changes. A connection request that fires `blocked` and later succeeds closes that late connection rather than leaking it.
+- Synchronous IndexedDB write failures (including quota or structured-clone exceptions) abort the complete multi-asset transaction and are surfaced to the audio import UI.
+- Added Playwright regression tests for track-switch races, project-switch races, out-of-order microphone permission responses and quota failures preserving the existing audio track.
+
+The new regression tests are being validated in GitHub Actions. Do not mark this follow-up accepted until the complete CI run is green and the updated branch has also been exercised on Windows.
+
+Remaining gaps: browser codec coverage is limited to the tested WAV fixture; asset garbage collection/reference counting is not implemented, so old blobs are retained intentionally; collaborative room snapshots do not transfer audio blobs; quota tests currently simulate a synchronous IndexedDB write failure and do not represent every browser/storage quota behavior; long-duration audio/video sync still needs dedicated acceptance tests. This follow-up is donor-only and does not change the primary AnimeForge repository.
 
 ## Integration constraints
 
