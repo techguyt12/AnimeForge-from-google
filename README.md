@@ -63,7 +63,7 @@ Copy `.env.example` to `.env` for local configuration and provide `GEMINI_API_KE
 
 ## Important security warning
 
-The current Express AI endpoint and WebSocket collaboration rooms do not implement application-level authentication or room access control. The server also binds to `0.0.0.0`. Do not expose this version directly to the public internet or use it for private/collaborative production projects until the server access model is hardened and verified. A room ID is not authentication.
+The current Express AI endpoint and WebSocket collaboration rooms do not implement application-level authentication or room access control. The server now binds to `127.0.0.1` (loopback) so the development server is reachable only from the same computer by default. Do not change this to `0.0.0.0`, expose it through a reverse proxy, or use it for LAN/public/private collaborative production projects until authentication, room authorization and the server access model are implemented and verified. A room ID is not authentication.
 
 ## Project-format compatibility
 
