@@ -124,9 +124,10 @@ export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_AUDIO_ASSETS, "readwrite");
+    const completed = waitForTransaction(tx, "Failed to store project audio media.");
     const store = tx.objectStore(STORE_AUDIO_ASSETS);
     for (const asset of assets) store.put(asset);
-    await waitForTransaction(tx, "Failed to store project audio media.");
+    await completed;
   } finally {
     db.close();
   }
@@ -137,12 +138,13 @@ export async function getAudioAsset(assetId: string): Promise<AudioAssetRecord |
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_AUDIO_ASSETS, "readonly");
+    const completed = waitForTransaction(tx, "Could not finish reading stored audio media.");
     const req = tx.objectStore(STORE_AUDIO_ASSETS).get(assetId);
     const result = await new Promise<AudioAssetRecord | null>((resolve, reject) => {
       req.onsuccess = () => resolve((req.result as AudioAssetRecord | undefined) || null);
       req.onerror = () => reject(req.error || new Error("Could not read stored audio media."));
     });
-    await waitForTransaction(tx, "Could not finish reading stored audio media.");
+    await completed;
     return result;
   } finally {
     db.close();
@@ -160,11 +162,12 @@ export async function saveLibraryProject(project: {
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_PROJECTS, "readwrite");
+    const completed = waitForTransaction(tx, "Failed to save project to library.");
     tx.objectStore(STORE_PROJECTS).put({
       ...project,
       updated_at: project.updated_at || new Date().toISOString(),
     });
-    await waitForTransaction(tx, "Failed to save project to library.");
+    await completed;
   } finally {
     db.close();
   }
@@ -174,12 +177,13 @@ export async function listLibraryProjects(): Promise<LibraryProjectSummary[]> {
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_PROJECTS, "readonly");
+    const completed = waitForTransaction(tx, "Could not finish listing library projects.");
     const req = tx.objectStore(STORE_PROJECTS).getAll();
     const rows = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
       req.onsuccess = () => resolve((req.result as Array<Record<string, unknown>>) || []);
       req.onerror = () => reject(req.error || new Error("Failed to list library projects."));
     });
-    await waitForTransaction(tx, "Could not finish listing library projects.");
+    await completed;
     return rows
       .map((p) => ({
         project_id: String(p.project_id || ""),
@@ -199,12 +203,13 @@ export async function loadLibraryProject<T = unknown>(projectId: string): Promis
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_PROJECTS, "readonly");
+    const completed = waitForTransaction(tx, "Could not finish loading library project.");
     const req = tx.objectStore(STORE_PROJECTS).get(projectId);
     const item = await new Promise<T | null>((resolve, reject) => {
       req.onsuccess = () => resolve((req.result as T) || null);
       req.onerror = () => reject(req.error || new Error("Failed to load library project."));
     });
-    await waitForTransaction(tx, "Could not finish loading library project.");
+    await completed;
     return item;
   } finally {
     db.close();
@@ -215,8 +220,9 @@ export async function deleteLibraryProject(projectId: string): Promise<void> {
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_PROJECTS, "readwrite");
+    const completed = waitForTransaction(tx, "Failed to delete library project.");
     tx.objectStore(STORE_PROJECTS).delete(projectId);
-    await waitForTransaction(tx, "Failed to delete library project.");
+    await completed;
   } finally {
     db.close();
   }
