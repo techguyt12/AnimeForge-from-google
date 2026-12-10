@@ -931,7 +931,9 @@ test("WebM export decodes a real multi-track mix with offsets, trim, mute and ma
     }
   }, Array.from(bytes));
 
-  expect(decoded.duration).toBeGreaterThan(0.5);
+  // The decoded audio stream ends shortly after the last clip, even though
+  // the video continues with silent frames to the end of the animation.
+  expect(decoded.duration).toBeGreaterThan(0.35);
   expect(decoded.early).toBeGreaterThan(0.015);
   expect(decoded.late).toBeGreaterThan(decoded.early * 1.5);
   expect(decoded.afterClips).toBeLessThan(0.01);
