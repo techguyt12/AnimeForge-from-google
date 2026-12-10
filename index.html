@@ -28,8 +28,9 @@ svg.ico{width:16px;height:16px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 .quiet{background:transparent;border-color:transparent}
 .quiet:hover{background:var(--panel2);border-color:var(--line)}
 .danger:hover{background:rgba(240,116,130,.18);border-color:var(--red);color:var(--red)}
-.app{height:100%;width:100%;max-width:100vw;min-height:540px;display:grid;grid-template-rows:52px minmax(0,1fr) 204px;overflow:hidden}
-body.audio-strip-open .app{grid-template-rows:52px minmax(0,1fr) 264px}
+.app{--timeline-height:280px;height:100%;width:100%;max-width:100vw;min-height:540px;display:grid;grid-template-rows:52px minmax(0,1fr) var(--timeline-height);overflow:hidden}
+body.audio-strip-open .app{--timeline-height:340px}
+body.focus-mode .app{--timeline-height:0px}
 body.focus-mode .app{grid-template-rows:0px minmax(0,1fr) 0px}
 body.focus-mode .topbar,body.focus-mode .toolbar,body.focus-mode .inspector,body.focus-mode .timeline{display:none!important}
 body.focus-mode .workspace{grid-template-columns:minmax(0,1fr)!important}
@@ -218,22 +219,47 @@ body.audio-strip-open .timeline{grid-template-rows:44px auto minmax(0,1fr) 24px}
 .scrubber-wrap{display:flex;align-items:center;gap:6px;min-width:100px;max-width:170px}
 .scrubber-wrap input{width:100%;accent-color:var(--accent)}
 .play-button{background:var(--accent-soft);border-color:rgba(82,226,190,.48);color:var(--accent2);font-weight:700}
-.frames-strip{display:flex;gap:8px;align-items:center;padding:8px 12px;overflow-x:auto;overflow-y:hidden}
-.frame-card{flex:0 0 108px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:5px;cursor:grab;position:relative;transition:border-color .14s,transform .12s,box-shadow .14s}
-.frame-card:hover{border-color:var(--muted);transform:translateY(-1px)}
+.frames-strip{--timeline-label-width:204px;display:block;min-height:0;padding:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;position:relative}
+.timeline-ruler-row,.timeline-track-row{display:grid;grid-template-columns:var(--timeline-label-width) max-content;width:max-content;min-width:100%;padding:0 12px}
+.timeline-ruler-row{position:sticky;top:0;z-index:4;min-height:58px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.timeline-axis-label,.timeline-track-label{position:sticky;left:0;z-index:2;width:var(--timeline-label-width);min-width:0;border-right:1px solid var(--line);background:var(--row-head);color:var(--row-head-text)}
+.timeline-axis-label{display:flex;flex-direction:column;justify-content:center;padding:6px 12px;font-size:10px;font-weight:700;letter-spacing:.5px}
+.timeline-axis-label small{margin-top:3px;color:var(--muted);font-size:9px;font-weight:500;letter-spacing:0}
+.frame-ruler-cells,.timeline-track-cels{display:grid;grid-template-columns:var(--timeline-columns,64px);column-gap:4px;align-items:center}
+.frame-card{width:100%;min-width:0;height:52px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:3px;cursor:grab;position:relative;transition:border-color .14s,background .14s,box-shadow .14s}
+.frame-card:hover{border-color:var(--muted);background:var(--panel3)}
 .frame-card:active{cursor:grabbing}
-.frame-card.selected{border:2px solid var(--accent);padding:4px;background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
+.frame-card.selected{border:2px solid var(--accent);padding:2px;background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
 .frame-card.multi-selected:not(.selected){border-color:var(--accent2);background:var(--panel3)}
-.frame-card.in-loop::after{content:"";position:absolute;top:0;left:8px;right:8px;height:2px;background:var(--orange);border-radius:2px}
+.frame-card.in-loop::after{content:"";position:absolute;top:0;left:6px;right:6px;height:2px;background:var(--orange);border-radius:2px}
 .frame-card.dragging{opacity:.36}
 .frame-card.drag-over{border-color:var(--orange);box-shadow:0 0 0 2px rgba(244,183,104,.26)}
-.frame-card canvas{display:block;width:96px;height:54px;background:#fff;border-radius:4px}
-.frame-num{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums}
-.frame-hold-pill{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent2);border-radius:99px;padding:1px 4px;font-size:9px}
-.frame-hold-pill button{padding:0 3px;border:0;background:transparent;color:inherit;font-size:10px;line-height:1;min-width:12px}
+.frame-card canvas{display:block;width:100%;height:29px;background:#fff;border-radius:3px}
+.frame-num{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;color:var(--text);margin-top:1px;font-variant-numeric:tabular-nums;min-width:0}
+.frame-duration{color:var(--accent2);font-size:8px}
+.frame-hold-pill{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent2);border-radius:99px;padding:0 3px;font-size:8px;white-space:nowrap}
+.frame-hold-pill button{padding:0 2px;border:0;background:transparent;color:inherit;font-size:9px;line-height:1;min-width:10px}
+.timeline-track-row{min-height:42px;border-bottom:1px solid rgba(38,50,68,.75);background:var(--panel)}
+.timeline-track-row.hidden-layer .timeline-cel{opacity:.5}
+.timeline-track-label{display:flex;align-items:center;gap:2px;padding:4px 5px;z-index:1}
+.timeline-track-label.active{background:var(--accent-soft)}
+.timeline-track-control,.timeline-track-order{width:22px;height:25px;flex:0 0 auto;padding:2px;border:0;background:transparent;color:var(--muted);font-size:11px}
+.timeline-track-control:hover,.timeline-track-order:hover{color:var(--text)}
+.timeline-track-control[aria-pressed="true"]{color:var(--accent2)}
+.timeline-track-name{flex:1;min-width:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:3px 4px;border:0;background:transparent;color:var(--text);font-size:10px;font-weight:600}
+.timeline-track-label.active .timeline-track-name{color:var(--text)}
+.timeline-track-order-actions{display:flex;flex:0 0 auto}
+.timeline-track-cels{min-height:42px}
+.timeline-cel{width:100%;height:32px;min-width:0;padding:2px 4px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);color:var(--muted);font-size:9px;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-cel.has-art{background:var(--accent-soft);border-color:var(--accent);color:var(--accent2);font-weight:650}
+.timeline-cel.empty{background:repeating-linear-gradient(135deg,var(--panel2) 0 6px,var(--panel3) 6px 12px);border-style:dashed}
+.timeline-cel.current{border-color:var(--accent);box-shadow:inset 0 0 0 1px rgba(82,226,190,.38);color:var(--text)}
+.timeline-cel.multi-selected:not(.current){border-color:var(--accent2);background-color:var(--panel3)}
+.timeline-cel:focus-visible{z-index:1}
+.timeline-track-cels.cel-track{min-width:0}
 .timeline-foot{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:10px;color:var(--muted);border-top:1px solid var(--line);min-width:0} .timeline-foot .shortcut-help{white-space:nowrap}
 .timeline-foot .spacer{flex:1}
-.toast{position:fixed;right:18px;bottom:218px;z-index:95;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12px;font-weight:500;color:var(--text);box-shadow:var(--shadow);opacity:0;transform:translateY(8px);pointer-events:none;transition:.18s;display:flex;align-items:center;gap:10px}
+.toast{position:fixed;right:18px;bottom:calc(var(--timeline-height,280px) + 18px);z-index:95;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12px;font-weight:500;color:var(--text);box-shadow:var(--shadow);opacity:0;transform:translateY(8px);pointer-events:none;transition:.18s;display:flex;align-items:center;gap:10px}
 .toast.show{opacity:1;transform:translateY(0);pointer-events:auto}
 .toast button{padding:3px 8px;font-size:11px;border-radius:6px;background:var(--accent-soft);border-color:var(--accent);color:var(--accent2);font-weight:700}
 .toast button.hidden{display:none}
@@ -272,10 +298,10 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
 .screening-controls button{padding:6px 14px;border-radius:99px;font-weight:600}
 .inspector{transition:width .28s cubic-bezier(0.16,1,0.3,1),transform .28s cubic-bezier(0.16,1,0.3,1),opacity .2s}
 .toolbar,.panel-heading,.inspector-tab{transition:all .28s cubic-bezier(0.16,1,0.3,1)}
-@media(max-width:980px){.workspace{grid-template-columns:minmax(0,1fr) 236px}body.inspector-collapsed .workspace{grid-template-columns:minmax(0,1fr) 0px}.scrubber-wrap{display:none}.status,.divider-v{display:none}}
+@media(max-width:980px){.workspace{grid-template-columns:minmax(0,1fr) 236px}body.inspector-collapsed .workspace{grid-template-columns:minmax(0,1fr) 0px}.scrubber-wrap{display:none}.status,.divider-v{display:none}.frames-strip{--timeline-label-width:184px}}
 @media(max-width:768px){
-  .app{grid-template-rows:46px minmax(0,1fr) 176px}
-  body.audio-strip-open .app{grid-template-rows:46px minmax(0,1fr) 272px}
+  .app{--timeline-height:176px;grid-template-rows:46px minmax(0,1fr) var(--timeline-height)}
+  body.audio-strip-open .app{--timeline-height:272px}
   .brand-copy,.tool-bottom,.stage-hint{display:none}
   .topbar{padding:0 8px;gap:4px}
   .brand-logo{width:34px;height:26px}
@@ -308,8 +334,10 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
   .timeline-head button{font-size:10px;padding:4px 6px}
   #frameSelectionHint,.timeline-foot .shortcut-help{display:none}
   .timeline-foot{justify-content:flex-end}
-  .frame-card{flex-basis:88px}
-  .frame-card canvas{width:76px;height:43px}
+  .frames-strip{--timeline-label-width:156px}
+  .timeline-track-label{gap:1px;padding:3px 2px}
+  .timeline-track-control,.timeline-track-order{width:18px}
+  .timeline-track-name{font-size:9px;min-width:24px}
   .mobile-dock{display:none!important}
 }
 </style>
@@ -1388,53 +1416,233 @@ import { createStudioModals } from "/src/studio/modals.ts";
     if($("loopInBtn")){$("loopInBtn").classList.toggle("toggle-on",loopStart!==null);$("loopInBtn").textContent=loopStart!==null?`[ In ${range.start+1}`:"[ In";}
     if($("loopOutBtn")){$("loopOutBtn").classList.toggle("toggle-on",loopEnd!==null);$("loopOutBtn").textContent=loopEnd!==null?`Out ${range.end+1} ]`:"Out ]";}
   }
+  function timelineFrameWidth(frame){return Math.max(84,Math.min(132,Math.round(78+Math.max(1,frame.duration||1)*1.1)));}
   function renderFramesStrip(){
     normalizeFrameSelection();
     const strip=$("framesStrip");
+    const previousScrollLeft=strip.scrollLeft,previousScrollTop=strip.scrollTop;
     if(frameThumbObserver)frameThumbObserver.disconnect();
     strip.innerHTML="";
     ensureFrameThumbObserver();
+    const layers=project.frames[currentFrame].layers.slice().reverse();
+    const widths=project.frames.map(timelineFrameWidth);
+    const columns=widths.map(width=>width+"px").join(" ");
+    strip.setAttribute("role","grid");
+    strip.setAttribute("aria-rowcount",String(layers.length+1));
+    strip.setAttribute("aria-colcount",String(project.frames.length+1));
+
     const hasLoopRange=loopStart!==null||loopEnd!==null;
     const loopRange=clampLoopRange(loopStart,loopEnd,project.frames.length);
+    const rulerRow=document.createElement("div");
+    rulerRow.className="timeline-ruler-row";
+    rulerRow.setAttribute("role","row");
+    const rulerLabel=document.createElement("div");
+    rulerLabel.className="timeline-axis-label";
+    rulerLabel.setAttribute("role","rowheader");
+    const rulerTitle=document.createElement("span");
+    rulerTitle.textContent="FRAMES";
+    const rulerNote=document.createElement("small");
+    rulerNote.textContent="Holds scale each column";
+    rulerLabel.append(rulerTitle,rulerNote);
+    const rulerCells=document.createElement("div");
+    rulerCells.className="frame-ruler-cells";
+    rulerCells.style.gridTemplateColumns=columns;
+    rulerRow.append(rulerLabel,rulerCells);
+    strip.append(rulerRow);
+
     project.frames.forEach((frame,i)=>{
       const card=document.createElement("div");
-      card.setAttribute("role","button");card.tabIndex=0;
+      card.setAttribute("role","button");
+      card.tabIndex=i===currentFrame?0:-1;
       card.className="frame-card"+(i===currentFrame?" selected":"")+(selectedFrameIndices.has(i)?" multi-selected":"")+(hasLoopRange&&i>=loopRange.start&&i<=loopRange.end?" in-loop":"");
-      card.title=`Frame ${i+1} · Shift-click range · Ctrl/⌘-click toggle`;
-      card.setAttribute("aria-label",`Frame ${i+1}${selectedFrameIndices.has(i)?", selected":""}`);
+      card.title="Frame "+(i+1)+" · Shift-click range · Ctrl/⌘-click toggle";
+      card.setAttribute("aria-label","Frame "+(i+1)+(i===currentFrame?", current":"")+(selectedFrameIndices.has(i)?", selected":""));
+      card.setAttribute("aria-current",String(i===currentFrame));
       card.setAttribute("aria-pressed",String(selectedFrameIndices.has(i)));
       card.draggable=!playing;
       card.dataset.frameIndex=String(i);
-      const thumb=document.createElement("canvas");thumb.width=FRAME_THUMB_WIDTH;thumb.height=FRAME_THUMB_HEIGHT;thumb.dataset.frameIndex=String(i);
-      const num=document.createElement("div");num.className="frame-num";
-      const a=document.createElement("span");a.textContent=String(i+1).padStart(2,"0");
-      const holdPill=document.createElement("span");holdPill.className="frame-hold-pill";
-      const holdMinus=document.createElement("button");holdMinus.type="button";holdMinus.textContent="−";holdMinus.title="Decrease frame hold";holdMinus.setAttribute("aria-label",`Decrease frame ${i+1} hold`);
-      holdMinus.onclick=e=>{e.stopPropagation();updateSingleFrameHold(i,-1);};
-      const holdVal=document.createElement("span");holdVal.className="frame-duration";holdVal.textContent=`${frame.duration||1}f`;
-      const holdPlus=document.createElement("button");holdPlus.type="button";holdPlus.textContent="+";holdPlus.title="Increase frame hold";holdPlus.setAttribute("aria-label",`Increase frame ${i+1} hold`);
-      holdPlus.onclick=e=>{e.stopPropagation();updateSingleFrameHold(i,1);};
-      holdPill.append(holdMinus,holdVal,holdPlus);
-      num.append(a,holdPill);card.append(thumb,num);
-      card.onclick=e=>selectFrameCard(Number(card.dataset.frameIndex),e);
-      card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectFrameCard(i,e);}};
-      card.addEventListener("dragstart",e=>{e.dataTransfer.effectAllowed="move";const dragIndices=selectedFrameIndices.has(i)?[...selectedFrameIndices].sort((a,b)=>a-b):[i];e.dataTransfer.setData("text/plain",dragIndices.join(","));card.classList.add("dragging");});
-      card.addEventListener("dragend",()=>{card.classList.remove("dragging");strip.querySelectorAll(".frame-card.drag-over").forEach(el=>el.classList.remove("drag-over"));});
-      card.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect="move";card.classList.add("drag-over");});
+
+      const thumb=document.createElement("canvas");
+      thumb.width=FRAME_THUMB_WIDTH;
+      thumb.height=FRAME_THUMB_HEIGHT;
+      thumb.dataset.frameIndex=String(i);
+      const num=document.createElement("div");
+      num.className="frame-num";
+      const number=document.createElement("span");
+      number.textContent=String(i+1).padStart(2,"0");
+      const holdPill=document.createElement("span");
+      holdPill.className="frame-hold-pill";
+      const holdMinus=document.createElement("button");
+      holdMinus.type="button";
+      holdMinus.textContent="−";
+      holdMinus.title="Decrease frame hold";
+      holdMinus.setAttribute("aria-label","Decrease frame "+(i+1)+" hold");
+      holdMinus.onclick=event=>{event.stopPropagation();updateSingleFrameHold(i,-1);};
+      const holdValue=document.createElement("span");
+      holdValue.className="frame-duration";
+      holdValue.textContent=(frame.duration||1)+"f";
+      const holdPlus=document.createElement("button");
+      holdPlus.type="button";
+      holdPlus.textContent="+";
+      holdPlus.title="Increase frame hold";
+      holdPlus.setAttribute("aria-label","Increase frame "+(i+1)+" hold");
+      holdPlus.onclick=event=>{event.stopPropagation();updateSingleFrameHold(i,1);};
+      holdPill.append(holdMinus,holdValue,holdPlus);
+      num.append(number,holdPill);
+      card.append(thumb,num);
+      card.onclick=event=>{selectFrameCard(Number(card.dataset.frameIndex),event);focusTimelineFrameCard(currentFrame);};
+      card.addEventListener("dragstart",event=>{
+        event.dataTransfer.effectAllowed="move";
+        const dragIndices=selectedFrameIndices.has(i)?[...selectedFrameIndices].sort((a,b)=>a-b):[i];
+        event.dataTransfer.setData("text/plain",dragIndices.join(","));
+        card.classList.add("dragging");
+      });
+      card.addEventListener("dragend",()=>{
+        card.classList.remove("dragging");
+        strip.querySelectorAll(".frame-card.drag-over").forEach(element=>element.classList.remove("drag-over"));
+      });
+      card.addEventListener("dragover",event=>{event.preventDefault();event.dataTransfer.dropEffect="move";card.classList.add("drag-over");});
       card.addEventListener("dragleave",()=>card.classList.remove("drag-over"));
-      card.addEventListener("drop",e=>{e.preventDefault();card.classList.remove("drag-over");const from=e.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger),to=Number(card.dataset.frameIndex);if(from.length>1)moveFrameGroup(from,to);else moveFrame(from[0],to);});
-      strip.append(card);
+      card.addEventListener("drop",event=>{
+        event.preventDefault();
+        card.classList.remove("drag-over");
+        const from=event.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger);
+        const to=Number(card.dataset.frameIndex);
+        if(from.length>1)moveFrameGroup(from,to);else moveFrame(from[0],to);
+      });
+      rulerCells.append(card);
       if(frameThumbObserver)frameThumbObserver.observe(thumb);else thumbForFrame(i,thumb);
     });
-    const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
+
+    layers.forEach((layer,trackIndex)=>{
+      const row=document.createElement("div");
+      row.className="timeline-track-row"+(layer.id===selectedLayerId?" active-layer":"");
+      row.dataset.layerId=layer.id;
+      row.dataset.trackIndex=String(trackIndex);
+      row.setAttribute("role","row");
+      const label=document.createElement("div");
+      label.className="timeline-track-label"+(layer.id===selectedLayerId?" active":"");
+      label.setAttribute("role","rowheader");
+      const group=groupForLayer(layer);
+      label.title=group?layer.name+" · "+group.name:layer.name;
+      if(!layer.visible||(group&&!isGroupVisible(group)))row.classList.add("hidden-layer");
+
+      const eye=document.createElement("button");
+      eye.type="button";
+      eye.className="timeline-track-control";
+      eye.innerHTML=layer.visible?ICO_EYE_ON:ICO_EYE_OFF;
+      eye.title=layer.visible?"Hide layer":"Show layer";
+      eye.setAttribute("aria-label",layer.visible?"Hide "+layer.name:"Show "+layer.name);
+      eye.setAttribute("aria-pressed",String(layer.visible));
+      eye.onclick=event=>{
+        event.stopPropagation();
+        snapshot();
+        const nextVisible=!layer.visible;
+        for(const frame of project.frames){const target=frame.layers.find(item=>item.id===layer.id);if(target)target.visible=nextVisible;}
+        markDirty(true);
+        renderAll();
+        focusTimelineTrackControl(layer.id,".timeline-track-control",0);
+      };
+
+      const lock=document.createElement("button");
+      lock.type="button";
+      lock.className="timeline-track-control";
+      lock.innerHTML=layer.locked?ICO_LOCK:ICO_UNLOCK;
+      lock.title=layer.locked?"Unlock layer":"Lock layer";
+      lock.setAttribute("aria-label",layer.locked?"Unlock "+layer.name:"Lock "+layer.name);
+      lock.setAttribute("aria-pressed",String(layer.locked));
+      lock.onclick=event=>{
+        event.stopPropagation();
+        snapshot();
+        const nextLocked=!layer.locked;
+        for(const frame of project.frames){const target=frame.layers.find(item=>item.id===layer.id);if(target)target.locked=nextLocked;}
+        markDirty();
+        renderAll();
+        focusTimelineTrackControl(layer.id,".timeline-track-control",1);
+      };
+
+      const name=document.createElement("button");
+      name.type="button";
+      name.className="timeline-track-name";
+      name.textContent=layer.name;
+      name.title="Select layer · rename it in the Inspector";
+      name.onclick=()=>{
+        selectedLayerId=layer.id;
+        setSelection([]);
+        renderAll();
+        focusTimelineTrackControl(layer.id,".timeline-track-name");
+      };
+
+      const order=document.createElement("span");
+      order.className="timeline-track-order-actions";
+      const layerIndex=project.frames[currentFrame].layers.findIndex(item=>item.id===layer.id);
+      const up=document.createElement("button");
+      up.type="button";
+      up.className="timeline-track-order";
+      up.textContent="↑";
+      up.title="Move "+layer.name+" up";
+      up.setAttribute("aria-label",up.title);
+      up.disabled=layerIndex===project.frames[currentFrame].layers.length-1;
+      up.onclick=event=>{event.stopPropagation();moveLayer(layer.id,1);focusTimelineTrackControl(layer.id,".timeline-track-name");};
+      const down=document.createElement("button");
+      down.type="button";
+      down.className="timeline-track-order";
+      down.textContent="↓";
+      down.title="Move "+layer.name+" down";
+      down.setAttribute("aria-label",down.title);
+      down.disabled=layerIndex===0;
+      down.onclick=event=>{event.stopPropagation();moveLayer(layer.id,-1);focusTimelineTrackControl(layer.id,".timeline-track-name");};
+      order.append(up,down);
+      label.append(eye,lock,name,order);
+
+      const cells=document.createElement("div");
+      cells.className="timeline-track-cels"+(layer.id===selectedLayerId?" cel-track":"");
+      cells.setAttribute("role","group");
+      cells.setAttribute("aria-label",layer.name+" cels across frames");
+      cells.style.gridTemplateColumns=columns;
+      project.frames.forEach((frame,index)=>{
+        const cel=frame.layers.find(item=>item.id===layer.id);
+        const count=cel?.strokes?.length||0;
+        const duration=frame.duration||1;
+        const selected=selectedFrameIndices.has(index);
+        const current=index===currentFrame;
+        const cell=document.createElement("button");
+        cell.type="button";
+        cell.className="timeline-cel"+(count?" has-art":" empty")+(current?" current active":"")+(selected?" multi-selected":"");
+        cell.dataset.frameIndex=String(index);
+        cell.dataset.layerId=layer.id;
+        cell.setAttribute("role","gridcell");
+        cell.setAttribute("aria-current",String(current));
+        cell.setAttribute("aria-pressed",String(selected));
+        cell.tabIndex=current&&layer.id===selectedLayerId?0:-1;
+        cell.textContent=count?"● "+count:"—";
+        const labelBase=layer.name+", frame "+(index+1)+", "+duration+"-frame exposure, "+(count?count+" strokes":"empty cel");
+        cell.dataset.labelBase=labelBase;
+        const labelText=labelBase+(current?", current frame":"")+(selected?", selected":"");
+        cell.setAttribute("aria-label",labelText);
+        cell.title=labelText;
+        cell.onclick=event=>{
+          selectedLayerId=layer.id;
+          selectFrameCard(index,event);
+          focusTimelineCell(layer.id,currentFrame);
+        };
+        cells.append(cell);
+      });
+      row.append(label,cells);
+      strip.append(row);
+    });
+
+    strip.scrollLeft=previousScrollLeft;
+    strip.scrollTop=previousScrollTop;
+    const totalFrames=project.frames.reduce((total,frame)=>total+(frame.duration||1),0);
     const frameWord=project.frames.length===1?"frame":"frames";
     const selectedCount=selectedFrameIndices.size;
-    $("timelineSummary").textContent=`${project.frames.length} ${frameWord} · ${(totalFrames/project.fps).toFixed(2)}s${selectedCount>1?` · ${selectedCount} selected`:""}`;
-    $("frameSelectionHint").textContent=selectedCount>1?`${selectedCount} frames selected · holds & buttons apply to selection`:"Click · Shift range · Ctrl/⌘ toggle";
+    $("timelineSummary").textContent=project.frames.length+" "+frameWord+" · "+(totalFrames/project.fps).toFixed(2)+"s"+(selectedCount>1?" · "+selectedCount+" selected":"");
+    $("frameSelectionHint").textContent=selectedCount>1?selectedCount+" frames selected · holds & buttons apply to selection":"Click · Shift range · Ctrl/⌘ toggle";
     const multi=selectedCount>1,activeLayer=layerNow();
-    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?`Duplicate (${selectedCount})`:"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
-    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?`Clear (${selectedCount})`:"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
-    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?`Delete (${selectedCount})`:"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
+    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?"Duplicate ("+selectedCount+")":"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
+    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?"Clear ("+selectedCount+")":"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
+    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?"Delete ("+selectedCount+")":"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
     updateLoopButtons();
   }
 
@@ -1455,23 +1663,130 @@ import { createStudioModals } from "/src/studio/modals.ts";
   }
   function selectedFramesForBatch(){return normalizeFrameSelection();}
   function refreshFrameSelectionPresentation(previousFrame=currentFrame,refreshAll=false){
-    const cards=$("framesStrip").children;
-    const indices=refreshAll?Array.from({length:cards.length},(_,i)=>i):[...new Set([previousFrame,currentFrame])];
-    for(const index of indices){const card=cards[index];if(!card)continue;const selected=selectedFrameIndices.has(index);card.classList.toggle("selected",index===currentFrame);card.classList.toggle("multi-selected",selected);card.setAttribute("aria-pressed",String(selected));card.draggable=!playing;}
-    const cells=$("layerList").querySelector(".cel-track")?.children;
-    for(const index of [previousFrame,currentFrame]){const cell=cells?.[index];if(cell){cell.classList.toggle("active",index===currentFrame);cell.setAttribute("aria-current",index===currentFrame?"true":"false");}}
-    const total=project.frames.reduce((n,frame)=>n+(frame.duration||1),0),selectedCount=selectedFrameIndices.size;
+    const cards=$("framesStrip").querySelectorAll(".frame-card");
+    const indices=refreshAll?Array.from({length:cards.length},(_,index)=>index):[...new Set([previousFrame,currentFrame])];
+    for(const index of indices){
+      const card=cards[index];
+      if(!card)continue;
+      const selected=selectedFrameIndices.has(index),current=index===currentFrame;
+      card.classList.toggle("selected",current);
+      card.classList.toggle("multi-selected",selected);
+      card.setAttribute("aria-pressed",String(selected));
+      card.setAttribute("aria-current",String(current));
+      card.setAttribute("aria-label","Frame "+(index+1)+(current?", current":"")+(selected?", selected":""));
+      card.tabIndex=current?0:-1;
+      card.draggable=!playing;
+    }
+    const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
+    for(const row of rows){
+      const active=row.dataset.layerId===selectedLayerId;
+      row.classList.toggle("active-layer",active);
+      row.querySelector(".timeline-track-label")?.classList.toggle("active",active);
+      const cells=row.querySelectorAll(".timeline-cel");
+      for(const index of [previousFrame,currentFrame]){
+        const cell=cells[index];
+        if(!cell)continue;
+        const selected=selectedFrameIndices.has(index),current=index===currentFrame;
+        cell.classList.toggle("current",current);
+        cell.classList.toggle("active",current);
+        cell.classList.toggle("multi-selected",selected);
+        cell.setAttribute("aria-current",String(current));
+        cell.setAttribute("aria-pressed",String(selected));
+        cell.setAttribute("aria-label",(cell.dataset.labelBase||"Cel")+(current?", current frame":"")+(selected?", selected":""));
+        cell.title=cell.getAttribute("aria-label");
+        cell.tabIndex=current&&active?0:-1;
+      }
+    }
+    const total=project.frames.reduce((sum,frame)=>sum+(frame.duration||1),0),selectedCount=selectedFrameIndices.size;
     $("timelineSummary").textContent=project.frames.length+" frame"+(project.frames.length===1?"":"s")+" · "+(total/project.fps).toFixed(2)+"s"+(selectedCount>1?" · "+selectedCount+" selected":"");
     $("frameSelectionHint").textContent=selectedCount>1?selectedCount+" frames selected · holds & buttons apply to selection":"Click · Shift range · Ctrl/⌘ toggle";
-    const multi=selectedCount>1,activeLayer=layerNow();
-    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?`Duplicate (${selectedCount})`:"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
-    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?`Clear (${selectedCount})`:"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
-    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?`Delete (${selectedCount})`:"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
+    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=selectedCount>1?"Duplicate ("+selectedCount+")":"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
+    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=selectedCount>1?"Delete ("+selectedCount+")":"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
+    const activeLayer=layerNow();
+    if($("clearFrameBtn")){$("clearFrameBtn").textContent=selectedCount>1?"Clear ("+selectedCount+")":"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
+    if(playing)scrollTimelineFrameIntoView(currentFrame);
+  }
+
+  function scrollTimelineFrameIntoView(index){
+    const card=$("framesStrip").querySelectorAll(".frame-card")[index];
+    card?.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
+  function focusTimelineFrameCard(index){
+    const card=$("framesStrip").querySelectorAll(".frame-card")[index];
+    card?.focus({preventScroll:true});
+  }
+  function focusTimelineCell(layerId,index){
+    const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
+    for(const row of rows){
+      if(row.dataset.layerId!==layerId)continue;
+      const cell=[...row.querySelectorAll(".timeline-cel")].find(item=>Number(item.dataset.frameIndex)===index);
+      if(cell){cell.scrollIntoView({block:"nearest",inline:"nearest"});cell.focus({preventScroll:true});}
+      return;
+    }
+  }
+  function focusTimelineTrackControl(layerId,selector,index=0){
+    const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
+    for(const row of rows){
+      if(row.dataset.layerId!==layerId)continue;
+      row.querySelectorAll(selector)[index]?.focus({preventScroll:true});
+      return;
+    }
+  }
+  function handleTimelineGridKeydown(event){
+    const cell=event.target?.closest?.(".timeline-cel");
+    if(cell){
+      const row=cell.closest(".timeline-track-row");
+      const rows=[...$("framesStrip").querySelectorAll(".timeline-track-row")];
+      const rowIndex=rows.indexOf(row);
+      let nextFrame=Number(cell.dataset.frameIndex);
+      if(event.key==="ArrowLeft")nextFrame=Math.max(0,nextFrame-1);
+      else if(event.key==="ArrowRight")nextFrame=Math.min(project.frames.length-1,nextFrame+1);
+      else if(event.key==="Home")nextFrame=0;
+      else if(event.key==="End")nextFrame=project.frames.length-1;
+      else if(event.key==="ArrowUp"||event.key==="ArrowDown"){
+        const nextRow=rows[rowIndex+(event.key==="ArrowUp"?-1:1)];
+        if(!nextRow)return;
+        event.preventDefault();event.stopPropagation();
+        selectedLayerId=nextRow.dataset.layerId;
+        setSelection([]);
+        renderAll();
+        focusTimelineCell(selectedLayerId,currentFrame);
+        return;
+      }else return;
+      event.preventDefault();event.stopPropagation();
+      selectedLayerId=row.dataset.layerId;
+      selectFrameCard(nextFrame,event);
+      focusTimelineCell(selectedLayerId,currentFrame);
+      return;
+    }
+    const card=event.target?.closest?.(".frame-card");
+    if(!card||event.target!==card)return;
+    let nextFrame=Number(card.dataset.frameIndex);
+    if(event.key==="Enter"||event.key===" "){
+      event.preventDefault();event.stopPropagation();
+      selectFrameCard(nextFrame,event);
+      focusTimelineFrameCard(currentFrame);
+      return;
+    }
+    if(event.key==="ArrowLeft")nextFrame=Math.max(0,nextFrame-1);
+    else if(event.key==="ArrowRight")nextFrame=Math.min(project.frames.length-1,nextFrame+1);
+    else if(event.key==="Home")nextFrame=0;
+    else if(event.key==="End")nextFrame=project.frames.length-1;
+    else return;
+    event.preventDefault();event.stopPropagation();
+    selectFrameCard(nextFrame,event);
+    scrollTimelineFrameIntoView(currentFrame);
+    focusTimelineFrameCard(currentFrame);
   }
   function selectFrame(index){
     if(playing)stopPlayback();
-    const requested=Number.isInteger(index)?index:currentFrame;currentFrame=Math.max(0,Math.min(project.frames.length-1,requested));selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;
-    setSelection([]);renderAll();$("framesStrip").children[currentFrame]?.scrollIntoView({block:"nearest",inline:"nearest"});
+    const requested=Number.isInteger(index)?index:currentFrame;
+    currentFrame=Math.max(0,Math.min(project.frames.length-1,requested));
+    selectedFrameIndices=new Set([currentFrame]);
+    lastSelectedFrame=currentFrame;
+    setSelection([]);
+    renderAll();
+    scrollTimelineFrameIntoView(currentFrame);
   }
   function selectFrameCard(index,event){
     if(playing)stopPlayback();
@@ -1480,17 +1795,30 @@ import { createStudioModals } from "/src/studio/modals.ts";
       const anchor=selectedFrameIndices.has(lastSelectedFrame)?lastSelectedFrame:currentFrame;
       const start=Math.min(anchor,index),end=Math.max(anchor,index);
       if(!event.ctrlKey&&!event.metaKey)selectedFrameIndices.clear();
-      for(let i=start;i<=end;i++)selectedFrameIndices.add(i);
+      for(let frameIndex=start;frameIndex<=end;frameIndex++)selectedFrameIndices.add(frameIndex);
       currentFrame=index;
     }else if(event.ctrlKey||event.metaKey){
       if(selectedFrameIndices.has(index)){
-        if(selectedFrameIndices.size>1){selectedFrameIndices.delete(index);if(currentFrame===index)currentFrame=[...selectedFrameIndices].sort((a,b)=>Math.abs(a-index)-Math.abs(b-index)||a-b)[0];}
-      }else{selectedFrameIndices.add(index);currentFrame=index;}
+        if(selectedFrameIndices.size>1){
+          selectedFrameIndices.delete(index);
+          if(currentFrame===index)currentFrame=[...selectedFrameIndices].sort((a,b)=>Math.abs(a-index)-Math.abs(b-index)||a-b)[0];
+        }
+      }else{
+        selectedFrameIndices.add(index);
+        currentFrame=index;
+      }
       lastSelectedFrame=currentFrame;
-    }else{selectedFrameIndices=new Set([index]);currentFrame=index;lastSelectedFrame=index;}
-    normalizeFrameSelection();setSelection([]);renderAll();
-    $("framesStrip").children[currentFrame]?.scrollIntoView({block:"nearest",inline:"nearest"});
+    }else{
+      selectedFrameIndices=new Set([index]);
+      currentFrame=index;
+      lastSelectedFrame=index;
+    }
+    normalizeFrameSelection();
+    setSelection([]);
+    renderAll();
+    scrollTimelineFrameIntoView(currentFrame);
   }
+
   function moveFrameGroup(indices,to){
     if(playing)stopPlayback();
     const ordered=[...new Set(indices)].filter(i=>i>=0&&i<project.frames.length).sort((a,b)=>a-b);
@@ -1605,18 +1933,6 @@ import { createStudioModals } from "/src/studio/modals.ts";
       row.onclick=()=>{selectedLayerId=layer.id;setSelection([]);renderLayers();renderStage();};list.append(row);
     });
     const selected=layerNow();
-    if(selected){
-      const track=document.createElement("div");track.className="active-layer-track";
-      const trackLabel=document.createElement("div");trackLabel.className="active-layer-track-label";trackLabel.textContent=`${selected.name} · frame cels`;
-      const cells=document.createElement("div");cells.className="cel-track";cells.setAttribute("role","group");cells.setAttribute("aria-label",`${selected.name} frame cels`);
-      project.frames.forEach((frame,index)=>{
-        const cel=frame.layers.find(layer=>layer.id===selected.id);const count=cel?.strokes?.length||0;
-        const cell=document.createElement("button");cell.type="button";cell.className="cel-cell"+(count?" has-art":"")+(index===currentFrame?" active":"");cell.textContent=count?"●":"·";
-        cell.title=`Frame ${index+1} · ${count} stroke${count===1?"":"s"}${index===currentFrame?" · current":""}`;cell.setAttribute("aria-label",cell.title);cell.setAttribute("aria-current",index===currentFrame?"true":"false");
-        cell.onclick=()=>selectFrame(index);cells.append(cell);
-      });
-      track.append(trackLabel,cells);list.append(track);
-    }
     $("layerOpacity").value=Math.round((selected?.opacity??1)*100);$("opacityOutput").textContent=$("layerOpacity").value+"%";
     const blurPx=selected?.fx?.blurPx||0,bright=selected?.fx?.brightness??100;
     if($("layerBlur")){$("layerBlur").value=String(blurPx);$("layerBlurOutput").textContent=blurPx+" px";}
@@ -4036,6 +4352,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
   });
   window.addEventListener("blur",()=>{spaceDown=false;spaceUsedForPan=false;$("canvasWrap").classList.toggle("pan-ready",activeTool==="pan");});
   window.addEventListener("beforeunload",e=>{if(dirty){persistLocalDraft();e.preventDefault();e.returnValue="";}});
+  $("framesStrip").addEventListener("keydown",handleTimelineGridKeydown);
   setSelection([]);
   renderAll();
   function readRecoveryFailure(){try{const value=JSON.parse(localStorage.getItem(RECOVERY_STATUS_KEY)||"null");return value&&value.format==="animeforge.recovery-status"&&value.version===1?value:null;}catch(_){return null;}}
