@@ -19,7 +19,7 @@ test("stored ZIP archives round-trip UTF-8 names and binary payloads", async () 
 test("stored ZIP reader rejects a corrupted payload checksum", async () => {
   const archive = await createStoredZip([{ name: "project.json", blob: new Blob(["{}"]) }]);
   const bytes = new Uint8Array(await archive.arrayBuffer());
-  bytes[31] ^= 0xff;
+  bytes[42] ^= 0xff;
   await assert.rejects(() => readStoredZip(new Blob([bytes])), /CRC check/);
 });
 
