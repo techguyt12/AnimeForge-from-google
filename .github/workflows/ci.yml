@@ -1,0 +1,51 @@
+name: Donor Studio CI
+
+on:
+  push:
+    branches:
+      - main
+      - "repair/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Install, typecheck, test and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run lint
+
+      - name: Run unit tests
+        run: bun run test
+
+      - name: Build production Studio
+        run: bun run build
+
+      - name: Install Chromium for browser tests
+        run: bunx playwright install --with-deps chromium
+
+      - name: Run browser and server integration tests
+        run: bun run test:e2e
+
+      - name: Upload Playwright diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: donor-studio-playwright-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

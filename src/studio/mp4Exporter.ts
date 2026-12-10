@@ -1,4 +1,11 @@
-import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import {
+  AudioBufferSource,
+  BufferTarget,
+  CanvasSource,
+  Mp4OutputFormat,
+  Output,
+  Quality,
+} from "mediabunny";
 
 export interface Mp4AudioInput {
   buffer: AudioBuffer;
@@ -13,7 +20,12 @@ export interface Mp4ExportOptions {
   height: number;
   fps: number;
   frames: Array<{ duration?: number }>;
-  renderFrame: (frameIndex: number, ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  renderFrame: (
+    frameIndex: number,
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number
+  ) => void;
   audioInputs: Mp4AudioInput[];
   onProgress?: (label: string) => void;
 }
@@ -24,235 +36,205 @@ export async function mixAudioTracksOffline(
   totalDurationSec: number,
   sampleRate = 48000
 ): Promise<AudioBuffer | null> {
-  if (!audioInputs.length || totalDurationSec <= 0 || typeof OfflineAudioContext === "undefined") {
+  if (
+    !audioInputs.length ||
+    totalDurationSec <= 0 ||
+    typeof OfflineAudioContext === "undefined"
+  ) {
     return null;
   }
+
   const totalSamples = Math.max(sampleRate, Math.ceil(totalDurationSec * sampleRate));
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
   let scheduled = 0;
 
   for (const input of audioInputs) {
     if (!input.buffer || input.volume <= 0) continue;
+
     const offsetSec = (input.offsetFrames || 0) / fps;
     const trimStart =
       offsetSec < 0
         ? Math.min(input.trimEndSec, input.trimStartSec + Math.abs(offsetSec))
         : input.trimStartSec;
-    const maxAvail = Math.max(0, input.trimEndSec - trimStart);
-    const playDur = Math.min(maxAvail, Math.max(0, totalDurationSec - Math.max(0, offsetSec)));
-    if (playDur <= 0.02) continue;
+    const maxAvailable = Math.max(0, input.trimEndSec - trimStart);
+    const playDuration = Math.min(
+      maxAvailable,
+      Math.max(0, totalDurationSec - Math.max(0, offsetSec))
+    );
 
-    const src = offline.createBufferSource();
-    src.buffer = input.buffer;
+    if (playDuration <= 0.02) continue;
+
+    const source = offline.createBufferSource();
+    source.buffer = input.buffer;
+
     const gain = offline.createGain();
     gain.gain.value = Math.max(0, Math.min(1, input.volume));
-    src.connect(gain);
+
+    source.connect(gain);
     gain.connect(offline.destination);
-    src.start(Math.max(0, offsetSec), trimStart, playDur);
+    source.start(Math.max(0, offsetSec), trimStart, playDuration);
     scheduled++;
   }
 
   if (!scheduled) return null;
-  return await offline.startRendering();
+  return offline.startRendering();
 }
 
 export async function exportProjectMp4(
   options: Mp4ExportOptions
 ): Promise<{ blob: Blob; codecLabel: string; hasAudio: boolean }> {
-  if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
+  if (typeof VideoEncoder === "undefined") {
     throw new Error("WEBCODECS_UNAVAILABLE");
   }
 
-  const evenW = Math.max(32, options.width & ~1);
-  const evenH = Math.max(32, options.height & ~1);
-  const fps = Math.max(1, options.fps);
-
-  const videoCandidates: Array<{ muxerCodec: "avc" | "vp9" | "av1"; webCodec: string; label: string }> = [
-    { muxerCodec: "avc", webCodec: "avc1.4d002a", label: "H.264" },
-    { muxerCodec: "avc", webCodec: "avc1.42001f", label: "H.264" },
-    { muxerCodec: "vp9", webCodec: "vp09.00.10.08", label: "VP9" },
-    { muxerCodec: "av1", webCodec: "av01.0.04M.08", label: "AV1" },
-  ];
-
-  let selectedVideo: { muxerCodec: "avc" | "vp9" | "av1"; webCodec: string; label: string } | null = null;
-  for (const cand of videoCandidates) {
-    try {
-      const sup = await VideoEncoder.isConfigSupported({
-        codec: cand.webCodec,
-        width: evenW,
-        height: evenH,
-        bitrate: 5_000_000,
-        framerate: fps,
-      });
-      if (sup.supported) {
-        selectedVideo = cand;
-        break;
-      }
-    } catch {
-      // try next candidate
-    }
+  if (
+    !Number.isInteger(options.width) ||
+    !Number.isInteger(options.height) ||
+    options.width < 2 ||
+    options.height < 2 ||
+    !Number.isFinite(options.fps) ||
+    options.fps < 1 ||
+    options.fps > 120 ||
+    !Array.isArray(options.frames) ||
+    options.frames.length === 0
+  ) {
+    throw new Error("The project has invalid dimensions, frame rate or frame data.");
   }
 
-  if (!selectedVideo) {
-    throw new Error("WEBCODECS_UNAVAILABLE");
-  }
-
-  const totalSteps = options.frames.reduce((n, f) => n + Math.max(1, f.duration || 1), 0);
+  const width = Math.max(2, options.width & ~1);
+  const height = Math.max(2, options.height & ~1);
+  const fps = options.fps;
+  const totalSteps = options.frames.reduce(
+    (total, frame) => total + Math.max(1, Math.min(48, Math.round(frame.duration || 1))),
+    0
+  );
   const totalDurationSec = totalSteps / fps;
-  const mixedAudio = await mixAudioTracksOffline(options.audioInputs, fps, totalDurationSec, 48000);
 
-  let selectedAudio: { muxerCodec: "aac" | "opus"; webCodec: string } | null = null;
-  if (mixedAudio && typeof AudioEncoder !== "undefined" && typeof AudioData !== "undefined") {
-    const audioCandidates: Array<{ muxerCodec: "aac" | "opus"; webCodec: string }> =
-      selectedVideo.muxerCodec === "avc"
-        ? [
-            { muxerCodec: "aac", webCodec: "mp4a.40.2" },
-            { muxerCodec: "opus", webCodec: "opus" },
-          ]
-        : [
-            { muxerCodec: "opus", webCodec: "opus" },
-            { muxerCodec: "aac", webCodec: "mp4a.40.2" },
-          ];
-    for (const ac of audioCandidates) {
-      try {
-        const sup = await AudioEncoder.isConfigSupported({
-          codec: ac.webCodec,
-          numberOfChannels: 2,
-          sampleRate: 48000,
-          bitrate: 128_000,
-        });
-        if (sup.supported) {
-          selectedAudio = ac;
-          break;
-        }
-      } catch {
-        // try next
-      }
-    }
+  // BufferTarget keeps the encoded MP4 in memory. Estimate its upper-bound
+  // working size from the configured video/audio bitrates, not raw RGBA frame
+  // dimensions (only the current canvas frame is held by this exporter).
+  const estimatedOutputBytes = (totalDurationSec * 5_128_000) / 8;
+  if (estimatedOutputBytes > 256 * 1024 * 1024) {
+    throw new Error("The estimated MP4 file exceeds the 256 MiB in-memory export limit. Export a shorter section or smaller canvas.");
   }
 
-  const target = new ArrayBufferTarget();
-  const muxer = new Muxer({
-    target,
-    video: {
-      codec: selectedVideo.muxerCodec,
-      width: evenW,
-      height: evenH,
-      frameRate: fps,
-    },
-    ...(selectedAudio
-      ? {
-          audio: {
-            codec: selectedAudio.muxerCodec,
-            numberOfChannels: 2,
-            sampleRate: 48000,
-          },
-        }
-      : {}),
-    fastStart: "in-memory",
-  });
-
-  let encodeError: Error | null = null;
-  const videoEncoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-    error: (err) => {
-      encodeError = err instanceof Error ? err : new Error(String(err));
-    },
-  });
-
-  videoEncoder.configure({
-    codec: selectedVideo.webCodec,
-    width: evenW,
-    height: evenH,
-    bitrate: 5_000_000,
-    framerate: fps,
-  });
-
-  let audioEncoder: AudioEncoder | null = null;
-  if (selectedAudio && mixedAudio) {
-    audioEncoder = new AudioEncoder({
-      output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-      error: (err) => {
-        encodeError = err instanceof Error ? err : new Error(String(err));
-      },
-    });
-    audioEncoder.configure({
-      codec: selectedAudio.webCodec,
-      numberOfChannels: 2,
-      sampleRate: 48000,
-      bitrate: 128_000,
-    });
-  }
+  const mixedAudio = await mixAudioTracksOffline(
+    options.audioInputs,
+    fps,
+    totalDurationSec,
+    48000
+  );
 
   const canvas = document.createElement("canvas");
-  canvas.width = evenW;
-  canvas.height = evenH;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not create MP4 render canvas.");
+  canvas.width = width;
+  canvas.height = height;
 
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) {
+    canvas.width = 0;
+    canvas.height = 0;
+    throw new Error("Could not create MP4 render canvas.");
+  }
+
+  const target = new BufferTarget();
+  const output = new Output({
+    format: new Mp4OutputFormat({ fastStart: false }),
+    target,
+  });
+
+  const videoSource = new CanvasSource(canvas, {
+    codec: "avc",
+    quality: new Quality({ bitrate: 5_000_000 }),
+  });
+  output.addVideoTrack(videoSource, { frameRate: fps });
+
+  let audioSource: AudioBufferSource | null = null;
+  let hasAudio = false;
+
+  if (mixedAudio && typeof AudioEncoder !== "undefined") {
+    try {
+      const supported = await AudioEncoder.isConfigSupported({
+        codec: "mp4a.40.2",
+        numberOfChannels: 2,
+        sampleRate: 48000,
+        bitrate: 128_000,
+      });
+      if (supported.supported) {
+        audioSource = new AudioBufferSource({
+          codec: "aac",
+          quality: new Quality({ bitrate: 128_000 }),
+        });
+        output.addAudioTrack(audioSource);
+        hasAudio = true;
+      }
+    } catch {
+      // Some browser/device combinations can encode H.264 but not AAC.
+      // Continue with a valid video-only MP4 and report that audio was omitted.
+      audioSource = null;
+      hasAudio = false;
+    }
+  }
+
+  let started = false;
   try {
-    const frameDurUs = Math.round(1_000_000 / fps);
-    let step = 0;
+    await output.start();
+    started = true;
 
-    for (let i = 0; i < options.frames.length; i++) {
-      if (encodeError) throw encodeError;
-      options.onProgress?.(`MP4 ${i + 1}/${options.frames.length}`);
-      options.renderFrame(i, ctx, evenW, evenH);
-      const holdCount = Math.max(1, options.frames[i]?.duration || 1);
-      for (let h = 0; h < holdCount; h++) {
-        const tsUs = step * frameDurUs;
-        const vf = new VideoFrame(canvas, { timestamp: tsUs, duration: frameDurUs });
-        videoEncoder.encode(vf, { keyFrame: step % Math.max(12, fps) === 0 });
-        vf.close();
+    if (audioSource && mixedAudio) {
+      options.onProgress?.("MP4 · preparing audio…");
+      await audioSource.add(mixedAudio);
+      audioSource.close();
+    }
+
+    let step = 0;
+    for (let frameIndex = 0; frameIndex < options.frames.length; frameIndex++) {
+      options.onProgress?.(`MP4 · frame ${frameIndex + 1}/${options.frames.length}`);
+
+      context.clearRect(0, 0, width, height);
+      options.renderFrame(frameIndex, context, width, height);
+
+      const exposure = Math.max(
+        1,
+        Math.min(48, Math.round(options.frames[frameIndex]?.duration || 1))
+      );
+
+      for (let heldFrame = 0; heldFrame < exposure; heldFrame++) {
+        // Derive timestamps from the absolute step index to avoid cumulative rounding drift.
+        const timestamp = step / fps;
+        const nextTimestamp = (step + 1) / fps;
+        await videoSource.add(timestamp, nextTimestamp - timestamp);
         step++;
       }
-      if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));
-    }
 
-    if (audioEncoder && mixedAudio) {
-      options.onProgress?.("Muxing audio…");
-      const left = mixedAudio.getChannelData(0);
-      const right = mixedAudio.numberOfChannels > 1 ? mixedAudio.getChannelData(1) : left;
-      const chunkSamples = 1024;
-      for (let offset = 0; offset < mixedAudio.length; offset += chunkSamples) {
-        if (encodeError) throw encodeError;
-        const len = Math.min(chunkSamples, mixedAudio.length - offset);
-        const planar = new Float32Array(len * 2);
-        planar.set(left.subarray(offset, offset + len), 0);
-        planar.set(right.subarray(offset, offset + len), len);
-        const audioData = new AudioData({
-          format: "f32-planar",
-          sampleRate: 48000,
-          numberOfFrames: len,
-          numberOfChannels: 2,
-          timestamp: Math.round((offset / 48000) * 1_000_000),
-          data: planar,
-        });
-        audioEncoder.encode(audioData);
-        audioData.close();
+      if (frameIndex % 3 === 2) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
-      await audioEncoder.flush();
-      audioEncoder.close();
     }
 
-    await videoEncoder.flush();
-    videoEncoder.close();
-    if (encodeError) throw encodeError;
-    muxer.finalize();
+    videoSource.close();
+    await output.finalize();
+
+    const buffer = target.buffer;
+    if (!buffer || buffer.byteLength === 0) {
+      throw new Error("The MP4 encoder completed without producing a file.");
+    }
 
     return {
-      blob: new Blob([target.buffer], { type: "video/mp4" }),
-      codecLabel: selectedVideo.label,
-      hasAudio: Boolean(audioEncoder && mixedAudio),
+      blob: new Blob([buffer], { type: "video/mp4" }),
+      codecLabel: "H.264",
+      hasAudio,
     };
+  } catch (error) {
+    if (started) {
+      try {
+        await output.cancel();
+      } catch {
+        // Preserve the original export failure.
+      }
+    }
+    throw error;
   } finally {
     canvas.width = 0;
     canvas.height = 0;
-    try {
-      if (videoEncoder.state !== "closed") videoEncoder.close();
-    } catch {}
-    try {
-      if (audioEncoder && audioEncoder.state !== "closed") audioEncoder.close();
-    } catch {}
   }
 }

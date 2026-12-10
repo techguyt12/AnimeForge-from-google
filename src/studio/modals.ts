@@ -602,6 +602,11 @@ export function createStudioModals(bridge: StudioModalBridge) {
 
   // 4. Programmable Script Console Modal
   const scriptDialog = createDialogShell("scriptConsoleModal", "Studio Scripting Console (window.animeforge)");
+  const scriptWarning = document.createElement("div");
+  scriptWarning.setAttribute("role", "note");
+  scriptWarning.style.cssText = "padding:10px 12px;border:1px solid rgba(242,182,109,.35);border-radius:10px;background:rgba(242,182,109,.08);color:#f2c98f;font-size:12px;line-height:1.5;";
+  scriptWarning.textContent = "Trusted code only: scripts run in the Studio page, not in an isolated sandbox. They can access the page and browser capabilities available to the app. Do not paste scripts from sources you do not trust.";
+
   const scriptPresets = document.createElement("div");
   scriptPresets.className = "af-btn-row";
   scriptPresets.style.justifyContent = "flex-start";
@@ -647,7 +652,7 @@ export function createStudioModals(bridge: StudioModalBridge) {
   const scriptFooter = document.createElement("div");
   scriptFooter.className = "af-btn-row";
   scriptFooter.append(runScriptBtn);
-  scriptDialog.body.append(scriptPresets, scriptEditor, scriptFooter, scriptOutput);
+  scriptDialog.body.append(scriptWarning, scriptPresets, scriptEditor, scriptFooter, scriptOutput);
 
   // 5. Keyboard Shortcuts & Gestures Modal
   const shortcutsDialog = createDialogShell("shortcutsModal", "Keyboard Shortcuts & Touch Gestures");

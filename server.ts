@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import http from "node:http";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { GoogleGenAI, Type } from "@google/genai";
 import { WebSocketServer, WebSocket } from "ws";
@@ -10,6 +11,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === "production";
+// Production platforms commonly require 0.0.0.0; local development stays loopback-only.
+const HOST = (process.env.HOST || (isProduction ? "0.0.0.0" : "127.0.0.1")).trim();
+const isLoopbackHost = ["127.0.0.1", "localhost", "::1"].includes(HOST.toLowerCase());
+const MAX_COLLAB_PAYLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_ACTIVE_ROOMS = 24;
+const MAX_ROOM_CLIENTS = 8;
+const ROOM_IDLE_TTL_MS = 15 * 60 * 1000;
+const AI_REQUEST_WINDOW_MS = 60 * 1000;
+const AI_REQUESTS_PER_WINDOW = 6;
+const aiRequestWindows = new Map<string, { count: number; resetAt: number }>();
 
 interface RoomClient {
   ws: WebSocket;
@@ -33,6 +44,7 @@ interface RoomState {
   revision: number;
   seenOpIds: Set<string>;
   clients: Map<string, RoomClient>;
+  lastActivityAt: number;
 }
 
 const rooms = new Map<string, RoomState>();
@@ -43,20 +55,128 @@ function sanitizeRoomId(raw: string): string {
   return cleaned || "studio-default";
 }
 
-function getOrCreateRoom(roomId: string): RoomState {
+function getOrCreateRoom(roomId: string): RoomState | null {
   const id = sanitizeRoomId(roomId);
   let room = rooms.get(id);
   if (!room) {
+    if (rooms.size >= MAX_ACTIVE_ROOMS) return null;
     room = {
       id,
       projectSnapshot: null,
       revision: 0,
       seenOpIds: new Set<string>(),
       clients: new Map<string, RoomClient>(),
+      lastActivityAt: Date.now(),
     };
     rooms.set(id, room);
   }
+  room.lastActivityAt = Date.now();
   return room;
+}
+
+const roomGcTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [id, room] of rooms) {
+    if (room.clients.size === 0 && now - room.lastActivityAt > ROOM_IDLE_TTL_MS) {
+      rooms.delete(id);
+    }
+  }
+}, 60_000);
+roomGcTimer.unref?.();
+
+function allowAiRequest(clientKey: string): boolean {
+  const now = Date.now();
+  let state = aiRequestWindows.get(clientKey);
+  if (!state || state.resetAt <= now) {
+    state = { count: 0, resetAt: now + AI_REQUEST_WINDOW_MS };
+    aiRequestWindows.set(clientKey, state);
+  }
+  if (state.count >= AI_REQUESTS_PER_WINDOW) return false;
+  state.count++;
+  if (aiRequestWindows.size > 2_000) {
+    for (const [key, value] of aiRequestWindows) {
+      if (value.resetAt <= now) aiRequestWindows.delete(key);
+    }
+  }
+  return true;
+}
+
+function isRecord(value: unknown): value is Record<string, any> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function isFiniteBetween(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function validateDirectorPlan(plan: unknown, width: number, height: number): string | null {
+  if (!isRecord(plan) || !Array.isArray(plan.frames) || plan.frames.length < 4 || plan.frames.length > 12) {
+    return "The AI response must contain between 4 and 12 storyboard frames.";
+  }
+  if (plan.summary !== undefined && (typeof plan.summary !== "string" || plan.summary.length > 400)) {
+    return "The AI response contains an invalid summary.";
+  }
+  if (plan.recommendedFps !== undefined && !isFiniteBetween(plan.recommendedFps, 6, 24)) {
+    return "The AI response contains an invalid recommended frame rate.";
+  }
+
+  const allowedTools = new Set(["pencil", "line", "rectangle", "ellipse"]);
+  const colorPattern = /^#[0-9a-f]{6}$/i;
+  let totalStrokes = 0;
+
+  for (const frame of plan.frames) {
+    if (!isRecord(frame)) return "The AI response contains an invalid frame.";
+    if (frame.note !== undefined && (typeof frame.note !== "string" || frame.note.length > 180)) {
+      return "The AI response contains an oversized frame note.";
+    }
+    if (frame.duration !== undefined && !isFiniteBetween(frame.duration, 1, 48)) {
+      return "The AI response contains an invalid frame exposure.";
+    }
+
+    if (frame.camera !== undefined) {
+      if (!isRecord(frame.camera)) return "The AI response contains an invalid camera keyframe.";
+      const camera = frame.camera;
+      if (camera.x !== undefined && !isFiniteBetween(camera.x, -width, width)) return "Camera X is outside the safe range.";
+      if (camera.y !== undefined && !isFiniteBetween(camera.y, -height, height)) return "Camera Y is outside the safe range.";
+      if (camera.zoom !== undefined && !isFiniteBetween(camera.zoom, 0.4, 3.5)) return "Camera zoom is outside the safe range.";
+      if (camera.rotationDeg !== undefined && !isFiniteBetween(camera.rotationDeg, -90, 90)) return "Camera rotation is outside the safe range.";
+    }
+
+    if (frame.rigPose !== undefined) {
+      if (!isRecord(frame.rigPose)) return "The AI response contains an invalid rig pose.";
+      const rig = frame.rigPose;
+      if (rig.enabled !== undefined && typeof rig.enabled !== "boolean") return "Rig enabled must be boolean.";
+      for (const key of ["hipX", "lHandX", "rHandX", "lFootX", "rFootX"]) {
+        if (rig[key] !== undefined && !isFiniteBetween(rig[key], -width, width * 2)) return "A rig X coordinate is outside the safe range.";
+      }
+      for (const key of ["hipY", "lHandY", "rHandY", "lFootY", "rFootY"]) {
+        if (rig[key] !== undefined && !isFiniteBetween(rig[key], -height, height * 2)) return "A rig Y coordinate is outside the safe range.";
+      }
+      if (rig.leanDeg !== undefined && !isFiniteBetween(rig.leanDeg, -90, 90)) return "Rig lean is outside the safe range.";
+    }
+
+    if (!Array.isArray(frame.strokes) || frame.strokes.length > 80) {
+      return "A storyboard frame contains an invalid number of strokes.";
+    }
+    totalStrokes += frame.strokes.length;
+    if (totalStrokes > 400) return "The AI storyboard contains too many strokes.";
+
+    for (const stroke of frame.strokes) {
+      if (!isRecord(stroke) || !allowedTools.has(String(stroke.tool))) return "The AI response contains an unsupported drawing tool.";
+      if (typeof stroke.color !== "string" || !colorPattern.test(stroke.color)) return "The AI response contains an invalid stroke colour.";
+      if (stroke.size !== undefined && !isFiniteBetween(stroke.size, 1, 48)) return "The AI response contains an invalid stroke size.";
+      if (stroke.filled !== undefined && typeof stroke.filled !== "boolean") return "The AI response contains an invalid fill setting.";
+      if (stroke.fillColor !== undefined && (typeof stroke.fillColor !== "string" || !colorPattern.test(stroke.fillColor))) return "The AI response contains an invalid fill colour.";
+      if (!Array.isArray(stroke.points) || stroke.points.length < 2 || stroke.points.length > 300) return "The AI response contains invalid stroke points.";
+      for (const point of stroke.points) {
+        if (!isRecord(point) || !isFiniteBetween(point.x, -500, width + 500) || !isFiniteBetween(point.y, -500, height + 500)) {
+          return "The AI response contains coordinates outside the safe drawing range.";
+        }
+      }
+    }
+  }
+
+  return null;
 }
 
 function broadcastRoom(room: RoomState, message: unknown, excludeClientId?: string): void {
@@ -95,17 +215,26 @@ function createGeminiClient(): GoogleGenAI | null {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: "8mb" }));
+  app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
       aiConfigured: Boolean(createGeminiClient()),
       activeRooms: rooms.size,
+      collaborationAvailable: isLoopbackHost,
+      listeningHost: HOST,
     });
   });
 
   app.post("/api/ai-director", async (req, res) => {
+    const clientKey = req.socket.remoteAddress || "unknown";
+    if (!allowAiRequest(clientKey)) {
+      return res.status(429).json({
+        error: "AI Director rate limit reached. Wait one minute before trying again.",
+      });
+    }
+
     const ai = createGeminiClient();
     if (!ai) {
       return res.status(503).json({
@@ -219,10 +348,15 @@ Keep descriptions concise and artistic.`;
       });
 
       const rawText = (response.text ?? "{}").trim();
+      if (rawText.length > 2 * 1024 * 1024) {
+        return res.status(502).json({ error: "AI Director returned a storyboard that is too large." });
+      }
+
       const plan = JSON.parse(rawText);
-      if (!plan || !Array.isArray(plan.frames) || plan.frames.length === 0) {
+      const validationError = validateDirectorPlan(plan, width, height);
+      if (validationError) {
         return res.status(502).json({
-          error: "AI Director returned an empty storyboard plan. Try rephrasing your prompt.",
+          error: "AI Director returned an invalid storyboard: " + validationError,
         });
       }
       return res.json({ plan });
@@ -233,14 +367,73 @@ Keep descriptions concise and artistic.`;
   });
 
   const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_COLLAB_PAYLOAD_BYTES,
+    perMessageDeflate: false,
+  });
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    let requestUrl: URL;
+    try {
+      requestUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    } catch {
+      socket.destroy();
+      return;
+    }
+
+    // Leave Vite's HMR upgrade paths to Vite. This handler owns only /ws.
+    if (requestUrl.pathname !== "/ws") return;
+
+    if (!isLoopbackHost) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    const origin = req.headers.origin;
+    const requestHost = req.headers.host?.toLowerCase();
+    let originAllowed = false;
+
+    if (origin && requestHost) {
+      try {
+        const parsedOrigin = new URL(origin);
+        originAllowed = parsedOrigin.host.toLowerCase() === requestHost;
+      } catch {
+        originAllowed = false;
+      }
+      const explicitOrigins = (process.env.ALLOWED_ORIGINS || "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (explicitOrigins.includes(origin)) originAllowed = true;
+    }
+
+    if (!originAllowed) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit("connection", ws, req);
+    });
+  });
 
   wss.on("connection", (ws, req) => {
     const reqUrl = new URL(req.url || "/ws", `http://${req.headers.host || "localhost"}`);
     const roomId = sanitizeRoomId(reqUrl.searchParams.get("room") || "studio-default");
     const clientName = (reqUrl.searchParams.get("name") || "Artist").trim().slice(0, 32) || "Artist";
-    const clientId = `peer-${Math.random().toString(36).slice(2, 9)}`;
+    const clientId = `peer-${randomUUID()}`;
     const room = getOrCreateRoom(roomId);
+    if (!room) {
+      ws.close(1013, "Too many active collaboration rooms.");
+      return;
+    }
+    if (room.clients.size >= MAX_ROOM_CLIENTS) {
+      ws.close(1013, "This collaboration room is full.");
+      return;
+    }
     const color = COLLAB_COLORS[room.clients.size % COLLAB_COLORS.length];
 
     const client: RoomClient = { ws, clientId, name: clientName, color, cursor: null };
@@ -270,7 +463,8 @@ Keep descriptions concise and artistic.`;
     ws.on("message", (raw) => {
       try {
         const text = typeof raw === "string" ? raw : raw.toString("utf-8");
-        if (text.length > 6 * 1024 * 1024) return;
+        if (Buffer.byteLength(text, "utf8") > MAX_COLLAB_PAYLOAD_BYTES) return;
+        room.lastActivityAt = Date.now();
         const msg = JSON.parse(text);
         if (!msg || typeof msg !== "object") return;
 
@@ -299,8 +493,10 @@ Keep descriptions concise and artistic.`;
           return;
         }
 
-        if (msg.type === "project:sync" && msg.projectSnapshot) {
-          const opId = typeof msg.opId === "string" ? msg.opId : `sync-${Date.now()}-${Math.random()}`;
+        if (msg.type === "project:sync" && isRecord(msg.projectSnapshot)) {
+          const snapshotBytes = Buffer.byteLength(JSON.stringify(msg.projectSnapshot), "utf8");
+          if (snapshotBytes > MAX_COLLAB_PAYLOAD_BYTES) return;
+          const opId = typeof msg.opId === "string" ? msg.opId.slice(0, 128) : `sync-${Date.now()}-${randomUUID()}`;
           if (room.seenOpIds.has(opId)) return;
           room.seenOpIds.add(opId);
           if (room.seenOpIds.size > 500) {
@@ -337,9 +533,7 @@ Keep descriptions concise and artistic.`;
         type: "presence:update",
         peers: presenceList(room),
       });
-      if (room.clients.size === 0 && !room.projectSnapshot) {
-        rooms.delete(room.id);
-      }
+      room.lastActivityAt = Date.now();
     });
   });
 
@@ -358,8 +552,11 @@ Keep descriptions concise and artistic.`;
     app.use(vite.middlewares);
   }
 
-  httpServer.listen(PORT, "0.0.0.0", () => {
-    console.log(`AnimeForge server listening on http://0.0.0.0:${PORT}`);
+  httpServer.listen(PORT, HOST, () => {
+    console.log(`AnimeForge server listening on http://${HOST}:${PORT}`);
+    if (!isLoopbackHost) {
+      console.warn("Collaboration WebSockets are disabled on non-loopback hosts until authenticated remote rooms are implemented.");
+    }
   });
 }
 

@@ -3467,21 +3467,32 @@ import { createStudioModals } from "/src/studio/modals.ts";
         if(t.muted||audioMuted)continue;
         const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
         if(buf&&buf.duration>0){
-          audioInputs.push({track:t,buffer:buf});
+          audioInputs.push({
+            buffer:buf,
+            offsetFrames:Number.isFinite(t.offsetFrames)?t.offsetFrames:0,
+            trimStartSec:Number.isFinite(t.trimStartSec)?t.trimStartSec:0,
+            trimEndSec:Number.isFinite(t.trimEndSec)?t.trimEndSec:buf.duration,
+            volume:Math.max(0,Math.min(1,Number.isFinite(t.volume)?t.volume:1))
+          });
         }
       }
-      const blob=await exportProjectMp4({
-        project,
+      const result=await exportProjectMp4({
+        width:W,
+        height:H,
+        fps:project.fps,
+        frames:project.frames,
         renderFrame:(frameIndex,ctx)=>{
           drawFrameInto(ctx,frameIndex,1,true,true,false,true);
         },
         audioInputs,
-        onProgress:(pct)=>{
-          btn.textContent=`MP4 ${pct}%`;
+        onProgress:(label)=>{
+          btn.textContent=label;
         }
       });
-      downloadBlob(blob,fileSafeName(project.name)+".mp4");
-      toast(`Exported MP4 video (${Math.round(blob.size/1024)} KB)`);
+      downloadBlob(result.blob,fileSafeName(project.name)+".mp4");
+      toast(result.hasAudio
+        ? `Exported ${result.codecLabel} MP4 with audio (${Math.round(result.blob.size/1024)} KB)`
+        : `Exported ${result.codecLabel} MP4 without audio (${Math.round(result.blob.size/1024)} KB)`);
     }catch(err){
       if(err?.message==="WEBCODECS_UNAVAILABLE"||err?.name==="NotSupportedError"){
         toast("WebCodecs MP4 unavailable, falling back to WebM movie");
