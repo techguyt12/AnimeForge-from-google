@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   audioSampleTimeForFrame,
+  buildAudioPlaybackSchedule,
   buildFrameSvg,
   clampAudioClip,
   clampLoopRange,
@@ -328,6 +329,96 @@ test("extractMagicWandRegion lifts matching block and clears source alpha", () =
   assert.equal(wand.cutoutRgba[0], 82);
   assert.equal(wand.cutoutRgba[3], 255);
   assert.equal(wand.clearedSourceRgba[(2 * w + 3) * 4 + 3], 0);
+});
+
+test("buildAudioPlaybackSchedule mixes independent offsets, trims, volumes and mute states", () => {
+  const schedule = buildAudioPlaybackSchedule(
+    [
+      {
+        id: "voice",
+        durationSec: 2,
+        offsetFrames: 6,
+        trimStartSec: 0.25,
+        trimEndSec: 1.25,
+        volume: 0.4,
+        muted: false,
+      },
+      {
+        id: "music",
+        durationSec: 3,
+        offsetFrames: -6,
+        trimStartSec: 0.5,
+        trimEndSec: 2.5,
+        volume: 0.8,
+        muted: false,
+      },
+      {
+        id: "muted",
+        durationSec: 2,
+        offsetFrames: 0,
+        trimStartSec: 0,
+        trimEndSec: 2,
+        volume: 1,
+        muted: true,
+      },
+      {
+        id: "silent",
+        durationSec: 2,
+        offsetFrames: 0,
+        trimStartSec: 0,
+        trimEndSec: 2,
+        volume: 0,
+        muted: false,
+      },
+    ],
+    12,
+    0,
+    4
+  );
+
+  assert.deepEqual(schedule, [
+    {
+      trackId: "voice",
+      timelineStartSec: 0.5,
+      bufferStartSec: 0.25,
+      durationSec: 1,
+      volume: 0.4,
+    },
+    {
+      trackId: "music",
+      timelineStartSec: 0,
+      bufferStartSec: 1,
+      durationSec: 1.5,
+      volume: 0.8,
+    },
+  ]);
+});
+
+test("buildAudioPlaybackSchedule clips segments to a later playback range", () => {
+  const schedule = buildAudioPlaybackSchedule(
+    [{
+      id: "voice",
+      durationSec: 4,
+      offsetFrames: 6,
+      trimStartSec: 0.5,
+      trimEndSec: 3,
+      volume: 1,
+      muted: false,
+    }],
+    12,
+    0.75,
+    1.25
+  );
+
+  assert.deepEqual(schedule, [{
+    trackId: "voice",
+    timelineStartSec: 0,
+    bufferStartSec: 0.75,
+    durationSec: 0.5,
+    volume: 1,
+  }]);
+  assert.deepEqual(buildAudioPlaybackSchedule([], 0, 0, 3), []);
+  assert.deepEqual(buildAudioPlaybackSchedule([], 12, 2, 2), []);
 });
 
 test("normalizeAudioTracks migrates legacy single audio and clamps multi-track items", () => {
