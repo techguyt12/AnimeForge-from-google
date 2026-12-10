@@ -248,8 +248,80 @@ export function audioSampleTimeForFrame(
   }
   const timelineSec = (timelineFrames - norm.offsetFrames) / fps;
   const bufSec = norm.trimStartSec + timelineSec;
-  if (bufSec < norm.trimStartSec || bufSec > norm.trimEndSec) return null;
+  // Treat the trim end as exclusive: a preview at the exact end must not
+  // start a source that can spill beyond the user's trim range.
+  if (bufSec < norm.trimStartSec || bufSec >= norm.trimEndSec) return null;
   return bufSec;
+}
+
+export interface AudioPlaybackTrack extends AudioClipTiming {
+  id: string;
+  volume?: number;
+  muted?: boolean;
+}
+
+export interface AudioPlaybackScheduleEntry {
+  trackId: string;
+  /** Seconds after the requested playback range begins. */
+  timelineStartSec: number;
+  /** Start position inside the source AudioBuffer. */
+  bufferStartSec: number;
+  durationSec: number;
+  volume: number;
+}
+
+/**
+ * Resolves multiple timeline clips into source-buffer slices for a playback or
+ * export range. This is the shared timing contract for preview, WebM and MP4.
+ */
+export function buildAudioPlaybackSchedule(
+  tracks: readonly AudioPlaybackTrack[],
+  fps: number,
+  rangeStartSec: number,
+  rangeEndSec: number
+): AudioPlaybackScheduleEntry[] {
+  if (
+    !Number.isFinite(fps) || fps <= 0 ||
+    !Number.isFinite(rangeStartSec) || !Number.isFinite(rangeEndSec) ||
+    rangeEndSec <= rangeStartSec
+  ) return [];
+
+  const rangeStart = Math.max(0, rangeStartSec);
+  const rangeEnd = Math.max(rangeStart, rangeEndSec);
+  if (rangeEnd <= rangeStart) return [];
+
+  const schedule: AudioPlaybackScheduleEntry[] = [];
+  for (const track of tracks) {
+    if (!track || track.muted || !track.id) continue;
+    const volume = Number.isFinite(track.volume) ? Math.max(0, Math.min(1, Number(track.volume))) : 1;
+    if (volume <= 0) continue;
+
+    const clip = clampAudioClip(track);
+    if (clip.durationSec <= 0 || clip.playableSec <= 0) continue;
+
+    const clipStartSec = clip.offsetFrames / fps;
+    const clipEndSec = clipStartSec + clip.playableSec;
+    const segmentStartSec = Math.max(rangeStart, clipStartSec);
+    const segmentEndSec = Math.min(rangeEnd, clipEndSec);
+    const durationSec = segmentEndSec - segmentStartSec;
+    if (!Number.isFinite(durationSec) || durationSec <= 0.005) continue;
+
+    const bufferStartSec = clip.trimStartSec + (segmentStartSec - clipStartSec);
+    if (
+      !Number.isFinite(bufferStartSec) ||
+      bufferStartSec < clip.trimStartSec ||
+      bufferStartSec >= clip.trimEndSec
+    ) continue;
+
+    schedule.push({
+      trackId: track.id,
+      timelineStartSec: segmentStartSec - rangeStart,
+      bufferStartSec,
+      durationSec,
+      volume,
+    });
+  }
+  return schedule;
 }
 
 export interface AudioTrackItem extends AudioClipTiming {
