@@ -4146,7 +4146,8 @@ import {
     btn.textContent="Encoding MP4…";
     try{
       const audioInputs=[];
-      const tracks=project.audioTracks||[];
+      const tracks=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
+      const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
       for(const t of tracks){
         if(t.muted||audioMuted)continue;
         const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
@@ -4156,7 +4157,7 @@ import {
             offsetFrames:Number.isFinite(t.offsetFrames)?t.offsetFrames:0,
             trimStartSec:Number.isFinite(t.trimStartSec)?t.trimStartSec:0,
             trimEndSec:Number.isFinite(t.trimEndSec)?t.trimEndSec:buf.duration,
-            volume:Math.max(0,Math.min(1,Number.isFinite(t.volume)?t.volume:1))
+            volume:Math.max(0,Math.min(1,Number.isFinite(t.volume)?t.volume:1))*masterVol
           });
         }
       }
