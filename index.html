@@ -679,6 +679,7 @@ import {
   snapPointToRuler,
   clampAudioClip,
   audioSampleTimeForFrame,
+  buildAudioPlaybackSchedule,
   normalizeAudioTracks,
   resolveFontCss,
   extractMagicWandRegion,
@@ -3390,26 +3391,30 @@ import {
   }
   function playAudioGrainAtFrame(frameIndex){
     if(audioMuted)return;
-    const tracks=project?.audioTracks||[];
-    if(!tracks.length&&!project?.audio)return;
+    const tracks=project?.audioTracks?.length?project.audioTracks:(project?.audio?[project.audio]:[]);
+    if(!tracks.length)return;
     const now=performance.now();if(now-lastAudioGrainAt<75)return;
     lastAudioGrainAt=now;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
       if(audioCtx.state==="suspended")audioCtx.resume();
-      const masterVol=(Number($("audioVolume")?.value??85))/100;
+      const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+      if(masterVol<=0)return;
       for(const t of tracks){
         if(t.muted)continue;
         const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
         if(!buf)continue;
         const sampleTime=audioSampleTimeForFrame(frameIndex,project.frames,project.fps,t);
         if(sampleTime===null)continue;
+        const clip=clampAudioClip(t);
+        const durationSec=Math.min(0.095,clip.trimEndSec-sampleTime,buf.duration-sampleTime);
+        if(durationSec<=0.005)continue;
         const gain=audioCtx.createGain();
-        gain.gain.value=(t.volume??1)*masterVol;
+        gain.gain.value=Math.max(0,Math.min(1,Number(t.volume??1)))*masterVol;
         const src=audioCtx.createBufferSource();
         src.buffer=buf;
         src.connect(gain);gain.connect(audioCtx.destination);
-        src.start(0,sampleTime,Math.min(0.095,Math.max(0.02,buf.duration-sampleTime)));
+        src.start(0,sampleTime,durationSec);
       }
     }catch(_){}
   }
@@ -3648,35 +3653,38 @@ import {
   $("layerOpacity").onpointerdown=()=>{if(!opacitySnapshotTaken){snapshot();opacitySnapshotTaken=true;}};
   $("layerOpacity").oninput=()=>{if(!opacitySnapshotTaken){snapshot();opacitySnapshotTaken=true;}$("opacityOutput").textContent=$("layerOpacity").value+"%";const selected=layerNow(),val=Number($("layerOpacity").value)/100;if(selected){for(const f of project.frames){const l=f.layers.find(x=>x.id===selected.id);if(l)l.opacity=val;}renderStage();}};
   $("layerOpacity").onchange=()=>{opacitySnapshotTaken=false;markDirty(true);renderLayers();renderFramesStrip();};
-  function startPlaybackAudio(){
-    if(audioMuted)return;
+  function timelineTimeAtFrame(frameIndex){
+    const end=Math.max(0,Math.min(project.frames.length,Math.floor(frameIndex)));
+    const elapsedFrames=project.frames.slice(0,end).reduce((total,frame)=>total+(frame.duration||1),0);
+    return elapsedFrames/Math.max(1,project.fps||12);
+  }
+  function startPlaybackAudio(rangeStartSec=timelineTimeAtFrame(currentFrame),rangeEndSec=timelineTimeAtFrame(project.frames.length)){
     stopPlaybackAudio();
-    const tracks=project?.audioTracks||[];
-    if(!tracks.length&&!project?.audio)return;
+    if(audioMuted)return;
+    const tracks=project?.audioTracks?.length?project.audioTracks:(project?.audio?[project.audio]:[]);
+    if(!tracks.length)return;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
       if(audioCtx.state==="suspended")audioCtx.resume();
-      const masterVol=(Number($("audioVolume")?.value??85))/100;
-      const elapsedFrames=project.frames.slice(0,currentFrame).reduce((n,f)=>n+(f.duration||1),0);
-
-      for(const t of tracks){
-        if(t.muted)continue;
-        const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
+      const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+      if(masterVol<=0)return;
+      const playableTracks=tracks
+        .filter(track=>track.assetId&&audioBuffers.has(track.assetId))
+        .map((track,index)=>({...track,id:String(track.id||("legacy-audio-"+index))}));
+      const byId=new Map(playableTracks.map(track=>[track.id,track]));
+      const schedule=buildAudioPlaybackSchedule(playableTracks,project.fps,rangeStartSec,rangeEndSec);
+      const audioStartTime=audioCtx.currentTime;
+      for(const entry of schedule){
+        const track=byId.get(entry.trackId);
+        const buf=track?.assetId?audioBuffers.get(track.assetId)||null:null;
         if(!buf)continue;
         const gain=audioCtx.createGain();
-        gain.gain.value=(t.volume??1)*masterVol;
+        gain.gain.value=entry.volume*masterVol;
         const src=audioCtx.createBufferSource();
         src.buffer=buf;
         src.connect(gain);gain.connect(audioCtx.destination);
-        const clip=clampAudioClip(t);
-        const timelineSec=(elapsedFrames-clip.offsetFrames)/project.fps;
-        const when=timelineSec<0?audioCtx.currentTime+Math.abs(timelineSec):audioCtx.currentTime;
-        const offsetSec=Math.max(clip.trimStartSec,clip.trimStartSec+Math.max(0,timelineSec));
-        const remaining=clip.trimEndSec-offsetSec;
-        if(remaining>0.02){
-          src.start(when,offsetSec,remaining);
-          activeAudioSources.push(src);
-        }
+        src.start(audioStartTime+entry.timelineStartSec,entry.bufferStartSec,entry.durationSec);
+        activeAudioSources.push(src);
       }
     }catch(_){}
   }
@@ -3692,17 +3700,23 @@ import {
     const {start,end}=clampLoopRange(loopStart,loopEnd,project.frames.length);
     if(currentFrame<start||currentFrame>end)currentFrame=start;
     selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;playing=true;onion=false;$("onionBtn").innerHTML=ICO_ONION+"Onion: off";$("onionBtn").classList.remove("toggle-on");
-    startPlaybackAudio();
+    const playbackEndSec=timelineTimeAtFrame(end+1);
+    startPlaybackAudio(timelineTimeAtFrame(currentFrame),playbackEndSec);
     let last=performance.now(),accum=0;refreshFrameSelectionPresentation(currentFrame,true);
-    const tick=now=>{if(!playing)return;accum+=now-last;last=now;let changed=false;const previousFrame=currentFrame;
+    const tick=now=>{if(!playing)return;accum+=now-last;last=now;let changed=false,looped=false;const previousFrame=currentFrame;
       const r=clampLoopRange(loopStart,loopEnd,project.frames.length);
       while(accum>=1000/project.fps*(project.frames[currentFrame].duration||1)){
         accum-=1000/project.fps*(project.frames[currentFrame].duration||1);
         if(!loopPlayback&&currentFrame>=r.end){stopPlayback();return;}
-        currentFrame=currentFrame>=r.end?r.start:currentFrame+1;
+        if(currentFrame>=r.end){currentFrame=r.start;looped=true;}
+        else currentFrame++;
         changed=true;
       }
-      if(changed){selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);renderStage();renderMeta();drawAudioWaveform();refreshFrameSelectionPresentation(previousFrame);}
+      if(changed){
+        selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);
+        renderStage();renderMeta();drawAudioWaveform();refreshFrameSelectionPresentation(previousFrame);
+        if(looped)startPlaybackAudio(timelineTimeAtFrame(currentFrame),timelineTimeAtFrame(r.end+1));
+      }
       playHandle=requestAnimationFrame(tick);
     };
     $("playBtn").textContent="Ⅱ Pause";if($("mobPlayBtn"))$("mobPlayBtn").textContent="Ⅱ";playHandle=requestAnimationFrame(tick);
@@ -4006,7 +4020,16 @@ import {
 
     let canvasStream=null,mixedStream=null,recorder=null;
     const audioNodesToStop=[];
-    const hasAudioTracks=Boolean(!audioMuted&&(project.audioTracks||[]).some(track=>track.assetId&&audioBuffers.has(track.assetId)));
+    const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
+    const totalExportSec=totalFrames/Math.max(1,project.fps||12);
+    const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
+    const playableTracks=tracksToMix
+      .filter(track=>track.assetId&&audioBuffers.has(track.assetId))
+      .map((track,index)=>({...track,id:String(track.id||("legacy-audio-"+index))}));
+    const audioTrackById=new Map(playableTracks.map(track=>[track.id,track]));
+    const audioSchedule=audioMuted?[]:buildAudioPlaybackSchedule(playableTracks,project.fps,0,totalExportSec);
+    const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+    const hasAudioTracks=audioSchedule.length>0&&masterVol>0;
     try{
       canvasStream=canvas.captureStream(project.fps);
       const tracks=[...canvasStream.getVideoTracks()];
@@ -4014,35 +4037,21 @@ import {
         if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
         if(audioCtx.state==="suspended")await audioCtx.resume();
         const dest=audioCtx.createMediaStreamDestination();
-        const masterVol=(Number($("audioVolume")?.value??85))/100;
-        const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
-        const totalExportSec=totalFrames/project.fps;
-        let anyAudioPlayed=false;
-        const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
-        for(const t of tracksToMix){
-          if(t.muted)continue;
-          const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
+        const audioStartTime=audioCtx.currentTime;
+        for(const entry of audioSchedule){
+          const audioTrack=audioTrackById.get(entry.trackId);
+          const buf=audioTrack?.assetId?audioBuffers.get(audioTrack.assetId)||null:null;
           if(!buf)continue;
-          const clip=clampAudioClip(t);
-          const offsetFrames=clip.offsetFrames||0;
-          const offsetSec=offsetFrames/project.fps;
-          const trimStart=offsetSec<0?Math.min(clip.trimEndSec,clip.trimStartSec+Math.abs(offsetSec)):clip.trimStartSec;
-          const maxAvail=Math.max(0,clip.trimEndSec-trimStart);
-          const playDur=Math.min(maxAvail,Math.max(0.05,totalExportSec-Math.max(0,offsetSec)));
-          if(playDur>0.02){
-            const gain=audioCtx.createGain();
-            gain.gain.value=(t.volume??1)*masterVol;
-            const src=audioCtx.createBufferSource();
-            src.buffer=buf;
-            src.connect(gain);
-            gain.connect(dest);
-            const startAt=audioCtx.currentTime+(offsetSec>0?offsetSec:0);
-            src.start(startAt,trimStart,playDur);
-            audioNodesToStop.push(src);
-            anyAudioPlayed=true;
-          }
+          const gain=audioCtx.createGain();
+          gain.gain.value=entry.volume*masterVol;
+          const src=audioCtx.createBufferSource();
+          src.buffer=buf;
+          src.connect(gain);
+          gain.connect(dest);
+          src.start(audioStartTime+entry.timelineStartSec,entry.bufferStartSec,entry.durationSec);
+          audioNodesToStop.push(src);
         }
-        if(anyAudioPlayed){
+        if(audioNodesToStop.length){
           tracks.push(...dest.stream.getAudioTracks());
         }
       }
