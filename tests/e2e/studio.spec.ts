@@ -289,6 +289,7 @@ test("late microphone permission from a replaced project cannot reset a newer re
   });
 
   await page.goto("/");
+  await page.locator("#openAudioStripBtn").click();
   const recordButton = page.locator("#recordAudioBtn");
   await recordButton.click();
   await page.waitForFunction(() => (window as any).__fakeMicRequests?.length === 1);
