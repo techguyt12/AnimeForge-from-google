@@ -713,7 +713,7 @@ import {
   const missingAudioTrackIds=new Set();
   let audioHydrationGeneration=0, audioOperationGeneration=0, audioImportGeneration=0;
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
-  let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
+  let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioMicRequestPending=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
   let viewFlipped=false, viewAngleDeg=0, rotateDrag=null, focusMode=false, spaceDown=false, spaceUsedForPan=false, soloLayerId=null;
   let rulerGuide={mode:"off",cx:CANVAS_WIDTH/2,cy:CANVAS_HEIGHT/2,angleDeg:0,rx:160,ry:95}, rulerDrag=null;
@@ -767,7 +767,9 @@ import {
     }
     audioRecorder=null;
     audioRecording=false;
+    audioMicRequestPending=false;
     if($("recordAudioBtn")){
+      $("recordAudioBtn").disabled=false;
       $("recordAudioBtn").textContent="● Mic";
       $("recordAudioBtn").classList.remove("rec-active");
     }
@@ -3409,16 +3411,25 @@ import {
       try{audioRecorder.stop();}catch(_){}
       return;
     }
+    if(audioMicRequestPending){
+      toast("Microphone permission is already being requested");
+      return;
+    }
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){
       toast("Microphone recording is unavailable in this browser");return;
     }
     const targetProjectId=project.project_id;
     const targetTrackId=activeTrack()?.id||null;
     const operationGeneration=audioOperationGeneration;
+    audioMicRequestPending=true;
+    $("recordAudioBtn").disabled=true;
+    $("recordAudioBtn").textContent="Requesting…";
     try{
       const micStream=await navigator.mediaDevices.getUserMedia({audio:true});
       try{assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);}
       catch(err){micStream.getTracks().forEach(track=>track.stop());throw err;}
+      audioMicRequestPending=false;
+      $("recordAudioBtn").disabled=false;
       const recChunks=[];
       const rec=new MediaRecorder(micStream);
       audioRecorder=rec;audioRecorderStream=micStream;audioRecording=true;
@@ -3460,8 +3471,16 @@ import {
       rec.start();
       toast("Recording mic… click Stop when done");
     }catch(err){
+      // A late permission response from a project that has already been
+      // replaced must not reset the controls for a newer recording session.
+      if(operationGeneration!==audioOperationGeneration)return;
+      audioMicRequestPending=false;
       audioRecording=false;audioRecorder=null;audioRecorderStream=null;
-      if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
+      if($("recordAudioBtn")){
+        $("recordAudioBtn").disabled=false;
+        $("recordAudioBtn").textContent="● Mic";
+        $("recordAudioBtn").classList.remove("rec-active");
+      }
       toast("Microphone permission denied or unavailable: "+(err?.message||"error"));
     }
   };
