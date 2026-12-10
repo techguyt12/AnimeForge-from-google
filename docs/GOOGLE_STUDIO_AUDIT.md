@@ -1,0 +1,119 @@
+# Google AI Studio donor audit
+
+**Audit date:** 2026-12-10  
+**Repository:** `techguyt12/AnimeForge-from-google`  
+**Default branch inspected:** `main`  
+**Intended destination:** `techguyt12/AnimeForge`  
+**Status:** Source review only. No donor code has been copied into the destination repository.
+
+## Executive summary
+
+This repository is a separate TypeScript/Vite/Express Studio prototype. It contains substantial drawing, timeline, audio, rigging, camera, AI Director, export and collaboration work. It is not a drop-in replacement for the main AnimeForge repository, which currently packages its browser Studio inside a Python project and exposes it through the `stickmotion` CLI.
+
+The right integration strategy is to preserve the main repository's Python engine, CLI, project workflow and existing Studio, then port compatible donor capabilities through a defined shared document model and tested browser modules. Replacing the main project wholesale with the donor's Vite/Express app would discard or bypass working Python functionality and existing reliability guardrails.
+
+## Actual donor layout
+
+- `index.html` is the actual Studio entry point and contains most of the UI and application wiring.
+- `src/studio/logic.ts`, `rigRenderer.ts`, `modals.ts`, `gifEncoder.ts`, `mp4Exporter.ts` and `storage.ts` provide supporting modules.
+- `server.ts` hosts the Express API, Gemini AI Director route and WebSocket collaboration server.
+- `src/App.tsx` currently returns an empty `<div>`; `src/main.tsx` mounts that empty React component. The React scaffold is not the actual Studio entry path.
+- `package.json` is still named `react-example`.
+- The donor README is byte-for-byte identical to the main repository README and therefore describes the Python project rather than this donor's actual Node/Vite/Express architecture.
+
+## Useful donor capabilities found in source
+
+- Expanded drawing tools, fill and magic-wand operations.
+- Camera keyframes and a two-bone IK rig model/renderer.
+- Multi-track audio timeline UI, waveform peaks, trim/offset/volume/mute controls, microphone recording and basic viseme analysis.
+- Gemini AI Director that returns an editable storyboard plan and previews it before applying it to the project.
+- GIF, WebM, SVG sequence, sprite-sheet and intended MP4 export paths.
+- WebSocket room presence, remote cursors and whole-project snapshot synchronization.
+- Browser IndexedDB library for project JSON.
+
+These are source-level findings, not proof that each end-to-end feature works or is production-ready.
+
+## Blocking defects and risks
+
+### 1. MP4 build/export path is inconsistent
+
+- `src/studio/mp4Exporter.ts` imports `mp4-muxer`, but that dependency is absent from both `package.json` and `bun.lock`.
+- `mp4-muxer` is now deprecated; its npm maintainers direct users to Mediabunny.
+- The caller in `index.html` passes a `project` object, but the exporter expects flattened `width`, `height`, `fps` and `frames` fields.
+- The caller supplies audio objects shaped as `{ track, buffer }`, while the exporter expects `buffer`, `offsetFrames`, `trimStartSec`, `trimEndSec` and `volume`.
+- The exporter returns an object containing a `blob`, while the caller treats the return value itself as a Blob.
+
+MP4 must be repaired against a maintained muxing library and verified with actual video/audio output, not merely by making the import resolve.
+
+### 2. Audio media is not portable
+
+- Decoded audio is kept in an in-memory `Map<string, AudioBuffer>`.
+- The project stores audio metadata (name, duration, sample rate, waveform peaks, visemes, offsets, trims and volume), but not the original audio bytes or a durable asset reference.
+- IndexedDB `storage.ts` stores the project JSON and frames, not source audio media.
+
+As a result, reopening a project or loading it in another browser/device cannot reliably restore the original audio for playback or export. The project asset model needs durable media storage, explicit size limits and a missing-media/relink path before audio can be called portable.
+
+### 3. Collaboration server is unsafe for network exposure
+
+- The server binds to `0.0.0.0`.
+- WebSocket rooms have no authentication or room authorization.
+- The handshake does not validate trusted origins.
+- Room snapshots and room state have no proper TTL/size lifecycle; rooms can remain in memory after all clients leave.
+- Whole-project snapshots use last-write-wins replacement; there is no conflict-aware merge.
+- Incoming payload and room limits are not fully enforced at the server boundary.
+
+WebSocket security guidance recommends explicit Origin validation and authentication/authorization. Collaboration should be local-only by default until secure opt-in access is implemented.
+
+### 4. AI endpoint needs production guardrails
+
+The server-side Gemini key is not hard-coded into browser source, which is good. However, the public route currently lacks user/session authentication, rate limiting and strict validation of the entire generated plan. If hosted beyond localhost, quota abuse and oversized/malformed model output are risks. Keep the model key server-side and validate every returned frame, stroke, point and optional rig/camera field before the plan can reach the editor.
+
+### 5. Script console is not actually sandboxed
+
+The Studio script runner uses `new Function("animeforge", code)` in the page context. That is trusted page code execution, not an isolated sandbox. Settings text must not claim that a sandbox is enabled unless execution is moved into a genuinely isolated context. Until then, the UI must warn users to run trusted scripts only.
+
+### 6. Project format has drifted while retaining version 1
+
+The donor keeps `animeforge.drawing-project` version 1 while adding audio tracks, rig poses, camera state, visemes and additional layer/group properties. The main repository's version-1 project documentation does not define these fields. A deliberate schema/migration contract is required before donor projects are shared with the main Studio; unknown extra fields must not silently disappear on save/export.
+
+### 7. Test and documentation coverage is insufficient
+
+- There are 21 utility-level Node tests in `src/studio/logic.test.ts`.
+- No `test` script is declared in `package.json`.
+- No donor GitHub Actions workflow or browser end-to-end suite was found.
+- Tests do not verify the server routes, AI request validation, collaboration security, audio reload/persistence, MP4 output, or complete UI workflows.
+- The README describes the Python-based main project and lists the donor's new capabilities as not implemented.
+
+A repair release needs reproducible install/build, typecheck, unit tests, browser smoke/E2E tests, server tests and updated documentation that distinguishes tested behavior from prototype-only behavior.
+
+## Integration constraints
+
+1. Do not replace the main repository's Python project, CLI, renderer or server with the donor's Express application.
+2. Establish one shared project schema and explicit migrations. Current donor v1 extensions are not yet a reliable interchange contract with the main Studio.
+3. Port and verify selected modules/features into the main Studio in controlled slices.
+4. Preserve existing main-repository tests, sample projects, import/export, local recovery and timeline workflows.
+5. Keep AI optional, manual editing usable without API keys, and all generated edits reviewable/undoable.
+6. Do not claim audio portability, secure collaboration, MP4 export or sandboxed scripting until their acceptance tests pass.
+
+## Required repair acceptance gates
+
+- Clean dependency install and production build on CI.
+- TypeScript typecheck and all utility tests pass.
+- Browser smoke tests cover studio boot, project create/save/import/export, drawing, timeline, playback and recovery.
+- MP4 export produces a valid decodable MP4; audio timing/trim/offset and no-audio fallback are covered.
+- Audio survives save, close/reload, library reopen and export; missing media is detected and can be relinked.
+- Local server binds to loopback by default. Remote collaboration is disabled unless explicitly configured and authenticated. Invalid origins/tokens, oversized messages and expired rooms are rejected.
+- AI output is strictly validated before preview/application; rate limits and cost/network state are visible.
+- Script-console warning truthfully describes same-page trusted code execution, or a real sandbox is implemented.
+- Main repository can import the donor's agreed schema version without loss of its own existing project data.
+
+## Source references
+
+- `index.html`: Studio UI, project model, audio runtime, project validation, MP4 caller and script console.
+- `server.ts`: Gemini API and WebSocket server.
+- `src/studio/mp4Exporter.ts`: intended MP4 muxing implementation.
+- `src/studio/logic.ts` and `logic.test.ts`: pure helpers and current unit coverage.
+- `src/studio/storage.ts`: IndexedDB project library.
+- `package.json`, `bun.lock`, `README.md`: build/dependency/documentation metadata.
+
+This audit is a source review, not an executed test report. No feature is marked verified end-to-end until CI and browser tests pass.
