@@ -34,9 +34,9 @@ function readStoredZipEntries(bytes: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-function createTestWav(frequency = 440): Buffer {
+function createTestWav(frequency = 440, durationSec = 0.3): Buffer {
   const sampleRate = 22_050;
-  const sampleCount = Math.floor(sampleRate * 0.3);
+  const sampleCount = Math.max(1, Math.floor(sampleRate * durationSec));
   const pcmBytes = sampleCount * 2;
   const wav = Buffer.alloc(44 + pcmBytes);
   wav.write("RIFF", 0);
@@ -836,6 +836,223 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
   expect(actualGainValues[1]).toBeCloseTo(expectedGainValues[1], 3);
 
   await page.locator("#playBtn").click();
+});
+
+
+
+test("AAC-capable browsers export and decode multi-track MP4 audio", async ({ page }) => {
+  await page.goto("/");
+  const codecSupport = await page.evaluate(async () => {
+    if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
+    let videoSupported = false;
+    for (const codec of ["avc1.42001f", "avc1.4d002a"]) {
+      try {
+        const result = await VideoEncoder.isConfigSupported({
+          codec,
+          width: 960,
+          height: 540,
+          bitrate: 800_000,
+          framerate: 12,
+        });
+        if (result.supported) {
+          videoSupported = true;
+          break;
+        }
+      } catch {
+        // Try another supported H.264 profile.
+      }
+    }
+    try {
+      const audio = await AudioEncoder.isConfigSupported({
+        codec: "mp4a.40.2",
+        numberOfChannels: 2,
+        sampleRate: 48_000,
+        bitrate: 128_000,
+      });
+      return videoSupported && Boolean(audio.supported);
+    } catch {
+      return false;
+    }
+  });
+  test.skip(!codecSupport, "This browser does not expose both H.264 and AAC WebCodecs encoders.");
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
+
+  const importTrack = async (name: string, frequency: number) => {
+    await page.locator("#audioFileInput").setInputFiles({
+      name,
+      mimeType: "audio/wav",
+      buffer: createTestWav(frequency),
+    });
+    await expect(page.locator("#audioStatus")).toContainText(name, { timeout: 10_000 });
+  };
+
+  await importTrack("mp4-early.wav", 880);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importTrack("mp4-late.wav", 440);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importTrack("mp4-muted.wav", 1320);
+
+  await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    project.audioTracks[0] = {
+      ...project.audioTracks[0],
+      offsetFrames: -2,
+      trimStartSec: 0,
+      trimEndSec: 0.3,
+      volume: 0.25,
+      muted: false,
+    };
+    project.audioTracks[1] = {
+      ...project.audioTracks[1],
+      offsetFrames: 2,
+      trimStartSec: 0,
+      trimEndSec: 0.3,
+      volume: 0.5,
+      muted: false,
+    };
+    project.audioTracks[2] = {
+      ...project.audioTracks[2],
+      offsetFrames: 0,
+      trimStartSec: 0,
+      trimEndSec: 0.3,
+      volume: 1,
+      muted: true,
+    };
+    const master = document.querySelector("#audioVolume") as HTMLInputElement | null;
+    if (master) master.value = "50";
+    (window as any).animeforge.render();
+  });
+
+  await page.locator("#exportMenuBtn").click();
+  const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
+  await page.locator("#exportMp4Btn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.mp4$/);
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+  const bytes = await readFile(filePath!);
+  expect(bytes.byteLength).toBeGreaterThan(1_000);
+  expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+
+  const decoded = await page.evaluate(async (rawBytes: number[]) => {
+    const context = new AudioContext();
+    try {
+      const encoded = Uint8Array.from(rawBytes);
+      const audio = await context.decodeAudioData(encoded.buffer);
+      const channel = audio.getChannelData(0);
+      const rms = (startSec: number, endSec: number) => {
+        const start = Math.max(0, Math.floor(startSec * audio.sampleRate));
+        const end = Math.min(channel.length, Math.floor(endSec * audio.sampleRate));
+        let sum = 0;
+        for (let index = start; index < end; index++) sum += channel[index] * channel[index];
+        return Math.sqrt(sum / Math.max(1, end - start));
+      };
+      return {
+        duration: audio.duration,
+        early: rms(0.04, 0.10),
+        late: rms(0.24, 0.31),
+        afterClips: rms(0.54, 0.62),
+      };
+    } finally {
+      await context.close();
+    }
+  }, Array.from(bytes));
+
+  expect(decoded.duration).toBeGreaterThan(0.5);
+  expect(decoded.early).toBeGreaterThan(0.01);
+  expect(decoded.late).toBeGreaterThan(decoded.early * 1.5);
+  expect(decoded.afterClips).toBeLessThan(0.015);
+});
+
+
+
+test("long WebM export keeps its audio timeline aligned with the video timeline", async ({ page }) => {
+  await page.goto("/");
+  const codecSupport = await page.evaluate(() => {
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
+    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+      || MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus");
+  });
+  test.skip(!codecSupport, "This browser does not expose WebM recording with Opus audio.");
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "long-sync-tone.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(660, 10),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("long-sync-tone.wav", { timeout: 10_000 });
+
+  await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    project.frames.forEach((frame: { duration: number }) => { frame.duration = 15; });
+    project.audioTracks[0] = {
+      ...project.audioTracks[0],
+      offsetFrames: 12,
+      trimStartSec: 0,
+      trimEndSec: 8,
+      volume: 0.8,
+      muted: false,
+    };
+    (window as any).animeforge.render();
+  });
+
+  await page.locator("#exportMenuBtn").click();
+  const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
+  await page.locator("#exportVideoBtn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+  const bytes = await readFile(filePath!);
+
+  const timing = await page.evaluate(async (rawBytes: number[]) => {
+    const blob = new Blob([Uint8Array.from(rawBytes)], { type: "video/webm" });
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.src = url;
+    const videoDuration = await new Promise<number>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve(video.duration);
+      video.onerror = () => reject(new Error("Could not read WebM video duration."));
+    });
+    const context = new AudioContext();
+    try {
+      const audio = await context.decodeAudioData(await blob.arrayBuffer());
+      const channel = audio.getChannelData(0);
+      const rms = (startSec: number, endSec: number) => {
+        const start = Math.max(0, Math.floor(startSec * audio.sampleRate));
+        const end = Math.min(channel.length, Math.floor(endSec * audio.sampleRate));
+        let sum = 0;
+        for (let index = start; index < end; index++) sum += channel[index] * channel[index];
+        return Math.sqrt(sum / Math.max(1, end - start));
+      };
+      return {
+        videoDuration,
+        audioDuration: audio.duration,
+        beforeOffset: rms(0.3, 0.7),
+        afterStart: rms(1.2, 1.6),
+        beforeClipEnd: rms(8.4, 8.8),
+        afterClipEnd: rms(9.2, 9.6),
+      };
+    } finally {
+      await context.close();
+      URL.revokeObjectURL(url);
+    }
+  }, Array.from(bytes));
+
+  expect(timing.videoDuration).toBeGreaterThan(9.8);
+  expect(timing.audioDuration).toBeGreaterThan(9.5);
+  expect(Math.abs(timing.videoDuration - timing.audioDuration)).toBeLessThan(0.35);
+  expect(timing.beforeOffset).toBeLessThan(0.008);
+  expect(timing.afterStart).toBeGreaterThan(0.015);
+  expect(timing.beforeClipEnd).toBeGreaterThan(0.015);
+  expect(timing.afterClipEnd).toBeLessThan(0.008);
 });
 
 test("WebM export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
