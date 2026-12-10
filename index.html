@@ -902,7 +902,7 @@ import {
   function scheduleAutosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(persistLocalDraft,650);}
   function markDirty(allFrames=false,visualChange=true){if(visualChange){if(allFrames)invalidateAllFrameThumbnails();else invalidateFrameThumbnail(project.frames[currentFrame]);}dirty=true;project.updated_at=new Date().toISOString();$("saveStatus").textContent="Unsaved changes";$("saveStatus").classList.add("unsaved");scheduleAutosave();if(!isRemoteUpdate&&collabSocket&&collabSocket.readyState===WebSocket.OPEN){collabSocket.send(JSON.stringify({type:"project:sync",opId:makeId("op"),projectSnapshot:project}));}}
   function snapshot(){undoStack.push(historySnapshot());if(undoStack.length>40)undoStack.shift();redoStack=[];pruneReferenceAssetStore();updateUndoButtons();}
-  function restoreSnapshot(raw){clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);syncLoadedAudioBuffer();$("projectName").value=project.name;markDirty();renderAll();}
+  function restoreSnapshot(raw){clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);void restoreAudioAssetsForProject(project);$("projectName").value=project.name;markDirty();renderAll();}
   function updateUndoButtons(){$("undoBtn").disabled=undoStack.length===0;$("redoBtn").disabled=redoStack.length===0;}
   function undo(){if(!undoStack.length)return;redoStack.push(historySnapshot());restoreSnapshot(undoStack.pop());pruneReferenceAssetStore();updateUndoButtons();toast("Undo");}
   function redo(){if(!redoStack.length)return;undoStack.push(historySnapshot());restoreSnapshot(redoStack.pop());pruneReferenceAssetStore();updateUndoButtons();toast("Redo");}
@@ -2072,6 +2072,10 @@ import {
   function syncLoadedAudioBuffer(){
     const track=activeTrack();
     loadedAudioBuffer=track?.assetId?audioBuffers.get(track.assetId)||null:null;
+  }
+  function pruneAudioBuffersToCurrentProject(){
+    const wanted=new Set((project?.audioTracks||[]).map(track=>track.assetId).filter(Boolean));
+    for(const assetId of audioBuffers.keys())if(!wanted.has(assetId))audioBuffers.delete(assetId);
   }
   function syncLegacyAudio(){
     const tr=activeTrack();
@@ -3301,6 +3305,7 @@ import {
     const ch=decoded.getChannelData(0);
     tr.peaks=extractWaveformPeaks(ch,96);
     tr.visemes=detectVisemesFromSamples(ch,decoded.sampleRate,project.fps,project.frames.length);
+    pruneAudioBuffersToCurrentProject();
     audioBuffers.set(asset.assetId,decoded);
     missingAudioTrackIds.delete(tr.id);
     loadedAudioBuffer=decoded;
@@ -3444,8 +3449,8 @@ import {
       activeTrackId=project.audioTracks[0]?.id||null;
     }
     syncLegacyAudio();
-    if(!project.audioTracks?.length)loadedAudioBuffer=null;
-    else syncLoadedAudioBuffer();
+    pruneAudioBuffersToCurrentProject();
+    syncLoadedAudioBuffer();
     markDirty(false,false);renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
   };
   if($("timelineWaveformCanvas")){
