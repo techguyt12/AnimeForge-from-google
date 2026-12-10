@@ -268,7 +268,7 @@ test("audio media survives portable save and import in a fresh browser profile",
   }
 });
 
-test("legacy JSON audio tracks can be relinked instead of silently appearing available", async ({ page, testInfo }) => {
+test("legacy JSON audio tracks can be relinked instead of silently appearing available", async ({ page }, testInfo) => {
   await page.goto("/");
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
