@@ -711,6 +711,7 @@ test("over-budget restored audio is clearly deferred and can be prioritized with
   await page.locator("#fileMenuBtn").click();
   await page.locator("#openProjectBtn").click();
   await page.locator("#openProjectInput").setInputFiles(projectPath);
+  await page.locator("#toggleAudioStripBtn").click();
 
   const tabs = page.locator("#audioTrackTabs .audio-track-tab:not(.add-tab)");
   await expect(tabs).toHaveCount(2);
