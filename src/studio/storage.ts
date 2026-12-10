@@ -47,9 +47,31 @@ function openStudioDb(): Promise<IDBDatabase> {
         store.createIndex("updatedAt", "updatedAt", { unique: false });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("Could not open IndexedDB."));
-    req.onblocked = () => reject(new Error("AnimeForge storage is busy in another tab. Close the other Studio tab and try again."));
+    let settled = false;
+    req.onsuccess = () => {
+      const db = req.result;
+      // A request can first be blocked by an older tab and later succeed. Close
+      // that late connection instead of leaking it after the caller was rejected.
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
+      // Let older tabs finish their current transaction, then close so schema
+      // upgrades in another Studio tab cannot remain blocked indefinitely.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    req.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(req.error || new Error("Could not open IndexedDB."));
+    };
+    req.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("AnimeForge storage is busy in another tab. Close the other Studio tab and try again."));
+    };
   });
 }
 
@@ -164,6 +186,22 @@ export async function getAudioAsset(assetId: string): Promise<AudioAssetRecord |
     });
     await completed;
     return result;
+  } finally {
+    db.close();
+  }
+}
+
+/** Deletes one asset only; used to roll back an import that was cancelled mid-flight. */
+export async function deleteAudioAsset(assetId: string): Promise<void> {
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(assetId)) {
+    throw new Error("The audio asset ID is invalid.");
+  }
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction(STORE_AUDIO_ASSETS, "readwrite");
+    const completed = waitForTransaction(tx, "Failed to remove an uncommitted audio asset.");
+    tx.objectStore(STORE_AUDIO_ASSETS).delete(assetId);
+    await completed;
   } finally {
     db.close();
   }
