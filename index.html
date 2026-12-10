@@ -697,6 +697,7 @@ import {
   sha256Blob,
   MAX_AUDIO_ASSET_BYTES,
   MAX_DECODED_AUDIO_BYTES,
+  MAX_PROJECT_DECODED_AUDIO_BYTES,
   MAX_PROJECT_PACKAGE_BYTES,
 } from "/src/studio/storage.ts";
 (() => {
@@ -711,6 +712,7 @@ import {
   let xsheetOpen=false, cameraPreviewEnabled=true, activeRigDrag=null, fxSnapshotTaken=false;
   const audioBuffers=new Map();
   const missingAudioTrackIds=new Set();
+  const memoryLimitedAudioTrackIds=new Set();
   let audioHydrationGeneration=0, audioOperationGeneration=0, audioImportGeneration=0;
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
   let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioMicRequestPending=false, audioStripDrag=null, lastAudioGrainAt=0;
@@ -775,6 +777,7 @@ import {
     }
     audioBuffers.clear();
     missingAudioTrackIds.clear();
+    memoryLimitedAudioTrackIds.clear();
     activeTrackId=null;
     loadedAudioBuffer=null;
   }
@@ -2093,6 +2096,36 @@ import {
     const track=activeTrack();
     loadedAudioBuffer=track?.assetId?audioBuffers.get(track.assetId)||null:null;
   }
+  function decodedAudioMemoryBytes(buffer){
+    const bytes=Number(buffer?.length)*Number(buffer?.numberOfChannels)*Float32Array.BYTES_PER_ELEMENT;
+    return Number.isFinite(bytes)&&bytes>=0?bytes:Number.POSITIVE_INFINITY;
+  }
+  function cachedAudioMemoryBytes(excludingTrackId=null){
+    const tracks=project?.audioTracks||[];
+    const excludedAssetIds=new Set();
+    if(excludingTrackId){
+      const target=tracks.find(track=>track.id===excludingTrackId);
+      if(target?.assetId&&!tracks.some(track=>track.id!==excludingTrackId&&track.assetId===target.assetId)){
+        excludedAssetIds.add(target.assetId);
+      }
+    }
+    let total=0;
+    for(const [assetId,buffer] of audioBuffers){
+      if(!excludedAssetIds.has(assetId))total+=decodedAudioMemoryBytes(buffer);
+    }
+    return total;
+  }
+  function assertProjectAudioMemoryBudget(decoded,targetTrackId=null){
+    const requestedBytes=decodedAudioMemoryBytes(decoded);
+    if(!Number.isFinite(requestedBytes)||requestedBytes<=0){
+      throw new Error("The browser returned invalid decoded audio dimensions.");
+    }
+    const projectedBytes=cachedAudioMemoryBytes(targetTrackId)+requestedBytes;
+    if(projectedBytes>MAX_PROJECT_DECODED_AUDIO_BYTES){
+      const limitMiB=Math.round(MAX_PROJECT_DECODED_AUDIO_BYTES/(1024*1024));
+      throw new Error(`This project would exceed its ${limitMiB} MiB decoded-audio memory limit. Remove or replace another track, or use a shorter/lower-channel audio file.`);
+    }
+  }
   function pruneAudioBuffersToCurrentProject(){
     const wanted=new Set((project?.audioTracks||[]).map(track=>track.assetId).filter(Boolean));
     for(const assetId of audioBuffers.keys())if(!wanted.has(assetId))audioBuffers.delete(assetId);
@@ -2130,11 +2163,16 @@ import {
         const tab=document.createElement("button");
         tab.type="button";
         tab.className="audio-track-tab"+(t.id===(curTrack?.id)?" active":"")+(t.muted?" muted-tab":"");
-        const mediaMissing=(t.durationSec||0)>0&&(!t.assetId||!audioBuffers.has(t.assetId));
-        tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}${mediaMissing?" ⚠":""}`;
-        tab.title=mediaMissing?`${t.name}: media is missing. Select this track and use Import to relink the original audio file.`:`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
+        const mediaMissing=(t.durationSec||0)>0&&(!t.assetId||missingAudioTrackIds.has(t.id));
+        const memoryLimited=(t.durationSec||0)>0&&memoryLimitedAudioTrackIds.has(t.id);
+        tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}${mediaMissing?" ⚠":memoryLimited?" ◌":""}`;
+        tab.title=mediaMissing?`${t.name}: audio media is missing or could not be verified. Select this track and use Import to relink it.`:memoryLimited?`${t.name}: the audio file is saved, but it is not decoded because the project memory budget is full. Click to prioritize this track; another track may then be deferred.`:`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
         tab.setAttribute("aria-label",tab.title);
-        tab.onclick=()=>{activeTrackId=t.id;syncLoadedAudioBuffer();drawAudioWaveform();};
+        tab.onclick=()=>{
+          activeTrackId=t.id;
+          if(memoryLimitedAudioTrackIds.has(t.id))void restoreAudioAssetsForProject(project,t.id);
+          else{syncLoadedAudioBuffer();drawAudioWaveform();}
+        };
         tabsBox.append(tab);
       });
       if(tracks.length<4){
@@ -2169,9 +2207,10 @@ import {
       }
     }
 
-    const activeMediaMissing=Boolean(curTrack&&curTrack.durationSec>0&&(!curTrack.assetId||!audioBuffers.has(curTrack.assetId)));
+    const activeMediaMissing=Boolean(curTrack&&curTrack.durationSec>0&&(!curTrack.assetId||missingAudioTrackIds.has(curTrack.id)));
+    const activeMemoryLimited=Boolean(curTrack&&memoryLimitedAudioTrackIds.has(curTrack.id));
     if($("audioStatus"))$("audioStatus").textContent=audio&&audio.durationSec>0
-      ?`${audio.name} · ${audio.durationSec.toFixed(1)}s${activeMediaMissing?" · Media missing — select this track and Import to relink":""}`
+      ?`${audio.name} · ${audio.durationSec.toFixed(1)}s${activeMediaMissing?" · Media missing — select this track and Import to relink":""}${activeMemoryLimited?" · Not loaded: project audio memory limit — click this track tab to prioritize it":""}`
       :"No audio loaded on this track.";
     if($("audioOffsetInput")&&document.activeElement!==$("audioOffsetInput"))$("audioOffsetInput").value=String(clip?clip.offsetFrames:0);
     if($("audioTrimStartInput")&&clip&&clip.durationSec>0&&document.activeElement!==$("audioTrimStartInput"))$("audioTrimStartInput").value=String(Math.round((clip.trimStartSec/clip.durationSec)*100));
@@ -3343,6 +3382,7 @@ import {
     pruneAudioBuffersToCurrentProject();
     audioBuffers.set(asset.assetId,decoded);
     missingAudioTrackIds.delete(tr.id);
+    memoryLimitedAudioTrackIds.delete(tr.id);
     syncLoadedAudioBuffer();
     syncLegacyAudio();
     if(!audioStripOpen)toggleAudioStrip(true);
@@ -3391,6 +3431,7 @@ import {
       const decoded=await audioCtx.decodeAudioData(await file.arrayBuffer());
       if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded audio exceeds the 96 MiB memory limit for one track.");
       assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
+      assertProjectAudioMemoryBudget(decoded,targetTrackId);
       const asset=await createAudioAsset(file,file.name,makeId("audio"));
       assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
       await saveAudioAsset(asset);
@@ -3455,6 +3496,7 @@ import {
           const decoded=await audioCtx.decodeAudioData(await blob.arrayBuffer());
           if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded recording exceeds the 96 MiB memory limit for one track.");
           assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
+          assertProjectAudioMemoryBudget(decoded,targetTrackId);
           const name=`mic-take-${project.frames.length}f.webm`;
           const asset=await createAudioAsset(blob,name,makeId("audio"));
           assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
@@ -3532,6 +3574,7 @@ import {
     const tr=activeTrack();if(!tr)return;
     stopPlaybackAudio();snapshot();
     missingAudioTrackIds.delete(tr.id);
+    memoryLimitedAudioTrackIds.delete(tr.id);
     if(project.audioTracks){
       project.audioTracks=project.audioTracks.filter(x=>x.id!==tr.id);
       activeTrackId=project.audioTracks[0]?.id||null;
@@ -3540,6 +3583,7 @@ import {
     pruneAudioBuffersToCurrentProject();
     syncLoadedAudioBuffer();
     markDirty(false,false);renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
+    if(memoryLimitedAudioTrackIds.size)void restoreAudioAssetsForProject(project,activeTrackId);
   };
   if($("timelineWaveformCanvas")){
     const wc=$("timelineWaveformCanvas");
@@ -3776,19 +3820,24 @@ import {
     persistLocalDraft();renderAll();
     void restoreAudioAssetsForProject(project);
   }
-  async function restoreAudioAssetsForProject(targetProject){
+  async function restoreAudioAssetsForProject(targetProject,preferredTrackId=null){
     const generation=++audioHydrationGeneration;
     const projectId=targetProject.project_id;
+    const tracks=[...(targetProject.audioTracks||[])];
+    if(preferredTrackId)tracks.sort((a,b)=>Number(b.id===preferredTrackId)-Number(a.id===preferredTrackId));
     audioBuffers.clear();
     missingAudioTrackIds.clear();
+    memoryLimitedAudioTrackIds.clear();
     loadedAudioBuffer=null;
-    activeTrackId=targetProject.audioTracks?.[0]?.id||null;
-    let missingCount=0;
-    for(const track of targetProject.audioTracks||[]){
+    activeTrackId=preferredTrackId&&tracks.some(track=>track.id===preferredTrackId)?preferredTrackId:tracks[0]?.id||null;
+    let missingCount=0,memoryLimitedCount=0,loadedDecodedBytes=0;
+    for(const track of tracks){
+      if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
       if(!(track.durationSec>0))continue;
       if(!track.assetId){
         missingAudioTrackIds.add(track.id);missingCount++;continue;
       }
+      if(audioBuffers.has(track.assetId))continue;
       try{
         const asset=await getAudioAsset(track.assetId);
         if(!asset)throw new Error("Stored audio file not found.");
@@ -3797,9 +3846,14 @@ import {
         if(checksum!==asset.sha256)throw new Error("Stored audio file failed its SHA-256 check.");
         if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
         const decoded=await audioCtx.decodeAudioData(await asset.blob.arrayBuffer());
-        if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Stored audio exceeds the decoded memory limit.");
         if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+        const decodedBytes=decodedAudioMemoryBytes(decoded);
+        if(!Number.isFinite(decodedBytes)||decodedBytes<=0)throw new Error("Stored audio has invalid decoded sample dimensions.");
+        if(decodedBytes>MAX_DECODED_AUDIO_BYTES||decodedBytes>MAX_PROJECT_DECODED_AUDIO_BYTES-loadedDecodedBytes){
+          memoryLimitedAudioTrackIds.add(track.id);memoryLimitedCount++;continue;
+        }
         audioBuffers.set(track.assetId,decoded);
+        loadedDecodedBytes+=decodedBytes;
       }catch(_){
         if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
         missingAudioTrackIds.add(track.id);missingCount++;
@@ -3809,7 +3863,10 @@ import {
     const selected=activeTrack();
     loadedAudioBuffer=selected?.assetId?audioBuffers.get(selected.assetId)||null:null;
     drawAudioWaveform();
-    if(missingCount)toast(`${missingCount} audio track${missingCount===1?"":"s"} need relinking. Select each track and use Import.`);
+    const notices=[];
+    if(missingCount)notices.push(`${missingCount} audio track${missingCount===1?"":"s"} need relinking. Select each track and use Import.`);
+    if(memoryLimitedCount)notices.push(`${memoryLimitedCount} track${memoryLimitedCount===1?" was":"s were"} not decoded because the project 128 MiB audio memory limit was reached. Click a deferred track to prioritize it.`);
+    if(notices.length)toast(notices.join(" "));
   }
   function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
   function audioAssetExtension(name,mimeType){
