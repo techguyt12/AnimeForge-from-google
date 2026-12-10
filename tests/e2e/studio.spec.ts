@@ -11,6 +11,16 @@ test("Studio boots without page errors and exposes its primary workspace", async
   await expect(page.locator("#projectName")).toBeVisible();
   await expect(page.locator("#saveProjectBtn")).toBeVisible();
   await expect(page.locator("#exportMenuBtn")).toBeVisible();
+  const brandLogo = page.locator(".brand-logo");
+  await expect(brandLogo).toBeVisible();
+  expect(await brandLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator(".brand-wordmark")).toContainText("AnimeForge");
+  await expect(page.locator(".brand-copy")).toContainText("2D Animation Studio");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(brandLogo).toBeVisible();
+  expect(await brandLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator(".brand-copy")).toBeHidden();
 
   expect(pageErrors).toEqual([]);
 });
