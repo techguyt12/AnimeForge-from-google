@@ -51,6 +51,7 @@ export async function mixAudioTracksOffline(
   const identifiedInputs = audioInputs.map((input, index) => ({
     ...input,
     id: "audio-" + index,
+    durationSec: input.buffer.duration,
   }));
   const byId = new Map(identifiedInputs.map((input) => [input.id, input]));
   const schedule = buildAudioPlaybackSchedule(identifiedInputs, fps, 0, totalDurationSec);
