@@ -727,3 +727,113 @@ test("over-budget restored audio is clearly deferred and can be prioritized with
   await expect(tabs.nth(0)).toHaveAttribute("title", /project memory budget is full/);
   await expect(tabs.nth(0)).not.toContainText("⚠");
 });
+
+test("multi-track timing, mute and volume settings round-trip and loop playback reschedules clips", async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: Array<[number, number, number]> = [];
+    const gains: GainNode[] = [];
+    (window as any).__audioStartCalls = calls;
+    (window as any).__audioGainNodes = gains;
+    const originalStart = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(when?: number, offset?: number, duration?: number) {
+      calls.push([when ?? 0, offset ?? 0, duration ?? -1]);
+      return originalStart.call(this, when, offset, duration);
+    };
+    const originalCreateGain = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function() {
+      const node = originalCreateGain.call(this);
+      gains.push(node);
+      return node;
+    };
+  });
+
+  await page.goto("/");
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
+
+  const importTrack = async (name: string, frequency: number) => {
+    await page.locator("#audioFileInput").setInputFiles({
+      name,
+      mimeType: "audio/wav",
+      buffer: createTestWav(frequency),
+    });
+    await expect(page.locator("#audioStatus")).toContainText(name, { timeout: 10_000 });
+  };
+
+  await importTrack("voice.wav", 440);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importTrack("music.wav", 660);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importTrack("muted-effects.wav", 880);
+
+  const expectedSettings = [
+    { name: "voice.wav", offsetFrames: 6, trimStartSec: 0.05, trimEndSec: 0.25, volume: 0.25, muted: false },
+    { name: "music.wav", offsetFrames: -1, trimStartSec: 0.05, trimEndSec: 0.25, volume: 0.8, muted: false },
+    { name: "muted-effects.wav", offsetFrames: 0, trimStartSec: 0, trimEndSec: 0.3, volume: 0.55, muted: true },
+  ];
+
+  await page.evaluate((settings) => {
+    const project = (window as any).animeforge.getProject();
+    project.audioTracks = project.audioTracks.map((track: Record<string, unknown>, index: number) => ({
+      ...track,
+      ...settings[index],
+    }));
+    (window as any).animeforge.render();
+  }, expectedSettings);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#saveProjectBtn").click();
+  const download = await downloadPromise;
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+
+  const entries = readStoredZipEntries(await readFile(filePath!));
+  const savedProject = JSON.parse(entries.get("project.json")!.toString("utf8"));
+  expect(savedProject.audioTracks.map((track: Record<string, unknown>) => ({
+    name: track.name,
+    offsetFrames: track.offsetFrames,
+    trimStartSec: track.trimStartSec,
+    trimEndSec: track.trimEndSec,
+    volume: track.volume,
+    muted: track.muted,
+  }))).toEqual(expectedSettings);
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#openProjectBtn").click();
+  await page.locator("#openProjectInput").setInputFiles(filePath!);
+  await expect(page.locator("#audioStatus")).toContainText("voice.wav", { timeout: 10_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).animeforge.getProject().audioTracks.length)).toBe(3);
+  const restoredSettings = await page.evaluate(() => (window as any).animeforge.getProject().audioTracks.map((track: Record<string, unknown>) => ({
+    name: track.name,
+    offsetFrames: track.offsetFrames,
+    trimStartSec: track.trimStartSec,
+    trimEndSec: track.trimEndSec,
+    volume: track.volume,
+    muted: track.muted,
+  })));
+  expect(restoredSettings).toEqual(expectedSettings);
+
+  await page.locator("#loopBtn").click();
+  await page.locator("#playBtn").click();
+  await expect.poll(() => page.evaluate(() => (window as any).__audioStartCalls.length), { timeout: 4_000 }).toBeGreaterThanOrEqual(4);
+
+  const initialStarts = await page.evaluate(() => (window as any).__audioStartCalls.slice(0, 2) as Array<[number, number, number]>);
+  const orderedStarts = [...initialStarts].sort((a, b) => a[0] - b[0]);
+  expect(orderedStarts).toHaveLength(2);
+  expect(orderedStarts[0][1]).toBeCloseTo(0.133, 2);
+  expect(orderedStarts[0][2]).toBeCloseTo(0.117, 2);
+  expect(orderedStarts[1][1]).toBeCloseTo(0.05, 2);
+  expect(orderedStarts[1][2]).toBeCloseTo(0.167, 2);
+  expect(orderedStarts[1][0] - orderedStarts[0][0]).toBeCloseTo(0.5, 1);
+
+  const expectedGainValues = await page.evaluate(() => {
+    const master = Number((document.querySelector("#audioVolume") as HTMLInputElement)?.value ?? 85) / 100;
+    return [0.25 * master, 0.8 * master].sort((a, b) => a - b);
+  });
+  const actualGainValues = await page.evaluate(() => (window as any).__audioGainNodes.slice(0, 2).map((node: GainNode) => node.gain.value).sort((a: number, b: number) => a - b));
+  expect(actualGainValues[0]).toBeCloseTo(expectedGainValues[0], 3);
+  expect(actualGainValues[1]).toBeCloseTo(expectedGainValues[1], 3);
+
+  await page.locator("#playBtn").click();
+});
