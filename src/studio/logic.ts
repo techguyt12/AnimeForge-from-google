@@ -260,6 +260,7 @@ export interface AudioTrackItem extends AudioClipTiming {
   visemes?: VisemeShape[];
   volume: number;
   muted: boolean;
+  assetId?: string;
 }
 
 export function normalizeAudioTracks(
@@ -290,6 +291,7 @@ export function normalizeAudioTracks(
         visemes: Array.isArray(t.visemes) ? t.visemes : [],
         volume: Number.isFinite(t.volume) ? Math.max(0, Math.min(1, Number(t.volume))) : 0.85,
         muted: Boolean(t.muted),
+        ...(typeof t.assetId === "string" && t.assetId ? { assetId: t.assetId } : {}),
         ...clamped,
       };
     });
