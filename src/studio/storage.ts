@@ -122,12 +122,30 @@ export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
   }
 
   const db = await openStudioDb();
+  let conflictError: Error | null = null;
   try {
     const tx = db.transaction(STORE_AUDIO_ASSETS, "readwrite");
     const completed = waitForTransaction(tx, "Failed to store project audio media.");
     const store = tx.objectStore(STORE_AUDIO_ASSETS);
-    for (const asset of assets) store.put(asset);
-    await completed;
+    for (const asset of assets) {
+      const request = store.get(asset.assetId);
+      request.onsuccess = () => {
+        const existing = request.result as AudioAssetRecord | undefined;
+        if (existing && existing.sha256 !== asset.sha256) {
+          conflictError = new Error(
+            `Audio asset ID "${asset.assetId}" already belongs to different media. The existing file was preserved.`
+          );
+          try { tx.abort(); } catch { /* The transaction may already be aborting. */ }
+          return;
+        }
+        store.put(asset);
+      };
+    }
+    try {
+      await completed;
+    } catch (error) {
+      throw conflictError || error;
+    }
   } finally {
     db.close();
   }
