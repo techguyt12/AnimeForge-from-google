@@ -42,7 +42,7 @@ export async function createStoredZip(
 
   const names = new Set<string>();
   const localParts: BlobPart[] = [];
-  const centralParts: Uint8Array[] = [];
+  const centralParts: BlobPart[] = [];
   let localOffset = 0;
   let centralSize = 0;
   let totalBytes = 0;
@@ -75,7 +75,7 @@ export async function createStoredZip(
     writeU32(localView, 22, size);
     writeU16(localView, 26, nameBytes.length);
     writeU16(localView, 28, 0);
-    localParts.push(local, nameBytes, bytes);
+    localParts.push(local.buffer as ArrayBuffer, nameBytes.buffer as ArrayBuffer, entry.blob);
 
     const central = new Uint8Array(46);
     const centralView = new DataView(central.buffer);
@@ -96,7 +96,7 @@ export async function createStoredZip(
     writeU16(centralView, 36, 0);
     writeU32(centralView, 38, 0);
     writeU32(centralView, 42, localOffset);
-    centralParts.push(central, nameBytes);
+    centralParts.push(central.buffer as ArrayBuffer, nameBytes.buffer as ArrayBuffer);
     localOffset += 30 + nameBytes.length + size;
     centralSize += 46 + nameBytes.length;
   }
@@ -111,7 +111,7 @@ export async function createStoredZip(
   writeU32(endView, 12, centralSize);
   writeU32(endView, 16, localOffset);
   writeU16(endView, 20, 0);
-  return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+  return new Blob([...localParts, ...centralParts, end.buffer as ArrayBuffer], { type: "application/zip" });
 }
 
 export async function readStoredZip(
