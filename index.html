@@ -902,7 +902,7 @@ import {
   function scheduleAutosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(persistLocalDraft,650);}
   function markDirty(allFrames=false,visualChange=true){if(visualChange){if(allFrames)invalidateAllFrameThumbnails();else invalidateFrameThumbnail(project.frames[currentFrame]);}dirty=true;project.updated_at=new Date().toISOString();$("saveStatus").textContent="Unsaved changes";$("saveStatus").classList.add("unsaved");scheduleAutosave();if(!isRemoteUpdate&&collabSocket&&collabSocket.readyState===WebSocket.OPEN){collabSocket.send(JSON.stringify({type:"project:sync",opId:makeId("op"),projectSnapshot:project}));}}
   function snapshot(){undoStack.push(historySnapshot());if(undoStack.length>40)undoStack.shift();redoStack=[];pruneReferenceAssetStore();updateUndoButtons();}
-  function restoreSnapshot(raw){clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);$("projectName").value=project.name;markDirty();renderAll();}
+  function restoreSnapshot(raw){clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);syncLoadedAudioBuffer();$("projectName").value=project.name;markDirty();renderAll();}
   function updateUndoButtons(){$("undoBtn").disabled=undoStack.length===0;$("redoBtn").disabled=redoStack.length===0;}
   function undo(){if(!undoStack.length)return;redoStack.push(historySnapshot());restoreSnapshot(undoStack.pop());pruneReferenceAssetStore();updateUndoButtons();toast("Undo");}
   function redo(){if(!redoStack.length)return;undoStack.push(historySnapshot());restoreSnapshot(redoStack.pop());pruneReferenceAssetStore();updateUndoButtons();toast("Redo");}
@@ -2069,6 +2069,10 @@ import {
     }
     return project.audioTracks.find(t=>t.id===activeTrackId)||project.audioTracks[0]||null;
   }
+  function syncLoadedAudioBuffer(){
+    const track=activeTrack();
+    loadedAudioBuffer=track?.assetId?audioBuffers.get(track.assetId)||null:null;
+  }
   function syncLegacyAudio(){
     const tr=activeTrack();
     if(tr){
@@ -2102,11 +2106,11 @@ import {
         const tab=document.createElement("button");
         tab.type="button";
         tab.className="audio-track-tab"+(t.id===(curTrack?.id)?" active":"")+(t.muted?" muted-tab":"");
-        const mediaMissing=(t.durationSec||0)>0&&!audioBuffers.has(t.id);
+        const mediaMissing=(t.durationSec||0)>0&&(!t.assetId||!audioBuffers.has(t.assetId));
         tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}${mediaMissing?" ⚠":""}`;
         tab.title=mediaMissing?`${t.name}: media is missing. Select this track and use Import to relink the original audio file.`:`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
         tab.setAttribute("aria-label",tab.title);
-        tab.onclick=()=>{activeTrackId=t.id;loadedAudioBuffer=audioBuffers.get(t.id)||null;drawAudioWaveform();};
+        tab.onclick=()=>{activeTrackId=t.id;syncLoadedAudioBuffer();drawAudioWaveform();};
         tabsBox.append(tab);
       });
       if(tracks.length<4){
@@ -2141,7 +2145,7 @@ import {
       }
     }
 
-    const activeMediaMissing=Boolean(curTrack&&curTrack.durationSec>0&&!audioBuffers.has(curTrack.id));
+    const activeMediaMissing=Boolean(curTrack&&curTrack.durationSec>0&&(!curTrack.assetId||!audioBuffers.has(curTrack.assetId)));
     if($("audioStatus"))$("audioStatus").textContent=audio&&audio.durationSec>0
       ?`${audio.name} · ${audio.durationSec.toFixed(1)}s${activeMediaMissing?" · Media missing — select this track and Import to relink":""}`
       :"No audio loaded on this track.";
@@ -3297,7 +3301,7 @@ import {
     const ch=decoded.getChannelData(0);
     tr.peaks=extractWaveformPeaks(ch,96);
     tr.visemes=detectVisemesFromSamples(ch,decoded.sampleRate,project.fps,project.frames.length);
-    audioBuffers.set(tr.id,decoded);
+    audioBuffers.set(asset.assetId,decoded);
     missingAudioTrackIds.delete(tr.id);
     loadedAudioBuffer=decoded;
     syncLegacyAudio();
@@ -3316,7 +3320,7 @@ import {
       const masterVol=(Number($("audioVolume")?.value??85))/100;
       for(const t of tracks){
         if(t.muted)continue;
-        const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+        const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
         if(!buf)continue;
         const sampleTime=audioSampleTimeForFrame(frameIndex,project.frames,project.fps,t);
         if(sampleTime===null)continue;
@@ -3441,7 +3445,7 @@ import {
     }
     syncLegacyAudio();
     if(!project.audioTracks?.length)loadedAudioBuffer=null;
-    else loadedAudioBuffer=audioBuffers.get(activeTrack()?.id)||null;
+    else syncLoadedAudioBuffer();
     markDirty(false,false);renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
   };
   if($("timelineWaveformCanvas")){
@@ -3520,7 +3524,7 @@ import {
 
       for(const t of tracks){
         if(t.muted)continue;
-        const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+        const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
         if(!buf)continue;
         const gain=audioCtx.createGain();
         gain.gain.value=(t.volume??1)*masterVol;
@@ -3702,7 +3706,7 @@ import {
         const decoded=await audioCtx.decodeAudioData(await asset.blob.arrayBuffer());
         if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Stored audio exceeds the decoded memory limit.");
         if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
-        audioBuffers.set(track.id,decoded);
+        audioBuffers.set(track.assetId,decoded);
       }catch(_){
         if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
         missingAudioTrackIds.add(track.id);missingCount++;
@@ -3710,7 +3714,7 @@ import {
     }
     if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
     const selected=activeTrack();
-    loadedAudioBuffer=selected?audioBuffers.get(selected.id)||null:null;
+    loadedAudioBuffer=selected?.assetId?audioBuffers.get(selected.assetId)||null:null;
     drawAudioWaveform();
     if(missingCount)toast(`${missingCount} audio track${missingCount===1?"":"s"} need relinking. Select each track and use Import.`);
   }
@@ -3852,7 +3856,7 @@ import {
 
     let canvasStream=null,mixedStream=null,recorder=null;
     const audioNodesToStop=[];
-    const hasAudioTracks=Boolean(!audioMuted&&((project.audioTracks||[]).some(track=>audioBuffers.has(track.id))||loadedAudioBuffer));
+    const hasAudioTracks=Boolean(!audioMuted&&(project.audioTracks||[]).some(track=>track.assetId&&audioBuffers.has(track.assetId)));
     try{
       canvasStream=canvas.captureStream(project.fps);
       const tracks=[...canvasStream.getVideoTracks()];
@@ -3867,7 +3871,7 @@ import {
         const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
         for(const t of tracksToMix){
           if(t.muted)continue;
-          const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+          const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
           if(!buf)continue;
           const clip=clampAudioClip(t);
           const offsetFrames=clip.offsetFrames||0;
@@ -3980,7 +3984,7 @@ import {
       const tracks=project.audioTracks||[];
       for(const t of tracks){
         if(t.muted||audioMuted)continue;
-        const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+        const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
         if(buf&&buf.duration>0){
           audioInputs.push({
             buffer:buf,
