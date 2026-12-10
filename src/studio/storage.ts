@@ -5,6 +5,7 @@ const STORE_AUDIO_ASSETS = "audioAssets";
 
 export const MAX_AUDIO_ASSET_BYTES = 64 * 1024 * 1024;
 export const MAX_DECODED_AUDIO_BYTES = 96 * 1024 * 1024;
+export const MAX_PROJECT_DECODED_AUDIO_BYTES = 128 * 1024 * 1024;
 export const MAX_PROJECT_PACKAGE_BYTES = 256 * 1024 * 1024;
 
 export interface AudioAssetRecord {
