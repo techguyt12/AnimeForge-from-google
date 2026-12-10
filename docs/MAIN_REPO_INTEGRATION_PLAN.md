@@ -27,21 +27,28 @@ These checks verify the tested routes only. They do not yet certify MP4 playback
 
 ## Hard blockers before moving donor audio into the main app
 
-### 1. Portable audio assets
+### 1. Portable audio assets — donor branch implementation underway
 
-The donor keeps decoded `AudioBuffer` objects in a page-memory `Map`. Project JSON currently stores audio-track metadata, waveform peaks and viseme information, but not the original audio bytes or a durable asset reference. Reopening a project can therefore restore the track strip without restoring the sound.
+The initial donor branch kept decoded `AudioBuffer` objects in a page-memory `Map`; project JSON only stored track metadata. This donor blocker has now been addressed in source on `parity/main-studio-foundation` (not yet ported to the primary repository):
 
-Before integration, audio media must have a real project asset lifecycle:
+- IndexedDB v2 adds a separate Blob asset store while preserving the original project library store.
+- Each audio track can reference a stable `assetId`; the asset record holds name, MIME type, byte size and SHA-256.
+- Import and microphone recording persist the original bytes before attaching them to the project.
+- The `.animeforge` portable ZIP package contains a manifest, project document and any available audio asset files.
+- Package import validates paths, ZIP CRC and audio SHA-256; older JSON projects remain importable and show missing media with a relink path.
+- The browser tests cover package save/import in a fresh profile and relinking a legacy JSON audio track.
 
-- Each audio clip refers to a stable asset ID, media type, byte size, source name and content hash.
-- Project saves preserve their original media, rather than serializing only decoded waveform metadata.
-- A portable project package contains a manifest/project document plus audio asset files.
-- Local recovery and the Project Library preserve or reference the same media assets without duplicating large base64 strings into every undo snapshot.
-- Missing or corrupt media is reported clearly and can be relinked by the user.
-- Import/export enforces file count and byte limits and cleans up temporary decode/encode resources.
-- Multiple audio tracks, trim, offset, volume, mute and timeline position survive save, close, reopen and package transfer.
+The first corrected CI run for commit `8451d48110d6a1a47f3d113ca17a814c3879e2e6` passed typecheck, unit tests, build and browser/server integration tests. The current branch adds a further asset-ID collision safeguard; that latest commit must pass CI and the user's Windows test before this milestone can be called accepted.
 
-Preferred package contract to design: a versioned `.animeforge` archive with one project manifest and an `assets/audio/<asset-id>.<extension>` directory. Keep a legacy JSON importer, but do not silently claim its audio is present when no media asset exists.
+Remaining work before porting this into the main app:
+- Add safe asset reference accounting/garbage collection across projects, library records, recovery snapshots and undo history. Current implementation retains old blobs deliberately to avoid deleting media still referenced by a saved project.
+- Add device quota/full-storage failure tests and a clear storage usage/recovery UI.
+- Extend tests to multiple tracks and prove offset/trim/mute/volume survive round-trip and playback/export.
+- Define how media is backed up in the Project Library and local recovery; the current separate IndexedDB store is shared on that browser profile.
+- Remote collaboration snapshots still do not carry audio blobs; collaborators must receive a portable package or relink media independently.
+- Keep the existing legacy JSON importer and make missing media visible rather than faking playback.
+
+The intended portable archive remains a versioned `.animeforge` package with one project manifest and `assets/audio/<asset-id>.<extension>` entries. This is not yet the shared schema contract with the Python-based primary AnimeForge app.
 
 ### 2. Project schema and migration
 
