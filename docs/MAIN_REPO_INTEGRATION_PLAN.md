@@ -38,7 +38,7 @@ The initial donor branch kept decoded `AudioBuffer` objects in a page-memory `Ma
 - Package import validates paths, ZIP CRC and audio SHA-256; older JSON projects remain importable and show missing media with a relink path.
 - The browser tests cover package save/import in a fresh profile and relinking a legacy JSON audio track.
 
-The first corrected CI run for commit `8451d48110d6a1a47f3d113ca17a814c3879e2e6` passed typecheck, unit tests, build and browser/server integration tests. The current branch adds a further asset-ID collision safeguard; that latest commit must pass CI and the user's Windows test before this milestone can be called accepted.
+CI completed successfully for commit `ecfd916f359fe0912a889891dff311857d97b48f`: TypeScript passed, 25 unit tests passed, the production build passed, and all 8 Playwright browser/server tests passed. This includes portable audio package import in a fresh browser profile, legacy JSON relinking, and replacing audio followed by Undo/Redo. The user's Windows run is still required before accepting the milestone on the target PC.
 
 Remaining work before porting this into the main app:
 - Add safe asset reference accounting/garbage collection across projects, library records, recovery snapshots and undo history. Current implementation retains old blobs deliberately to avoid deleting media still referenced by a saved project.
