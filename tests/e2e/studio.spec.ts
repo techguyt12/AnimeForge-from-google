@@ -259,6 +259,38 @@ test("integrated timeline exposes every layer and keeps the advanced X-Sheet tra
 });
 
 
+test("microphone stream is released when MediaRecorder setup fails", async ({ page }) => {
+  await page.addInitScript(() => {
+    let stoppedTracks = 0;
+    (window as any).__micStoppedTracks = () => stoppedTracks;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ stop: () => { stoppedTracks++; } }],
+        }),
+      },
+    });
+    class BrokenMediaRecorder {
+      constructor() {
+        throw new Error("simulated recorder setup failure");
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", {
+      configurable: true,
+      value: BrokenMediaRecorder,
+    });
+  });
+
+  await page.goto("/");
+  await page.locator("#openAudioStripBtn").click();
+  await page.locator("#recordAudioBtn").click();
+  await expect(page.locator("#toastMsg")).toContainText("simulated recorder setup failure", { timeout: 10_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__micStoppedTracks())).toBe(1);
+  await expect(page.locator("#recordAudioBtn")).toHaveText("● Mic");
+  await expect(page.locator("#recordAudioBtn")).toBeEnabled();
+});
+
 test("late microphone permission from a replaced project cannot reset a newer recording", async ({ page }) => {
   await page.addInitScript(() => {
     const state = {
