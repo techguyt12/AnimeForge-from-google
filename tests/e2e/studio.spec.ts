@@ -90,6 +90,29 @@ async function resumeDeferredAudioDecode(page: Page) {
   });
 }
 
+async function installFakeAudioMemoryDecoder(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __audioDecodedBytesQueue: number[] }).__audioDecodedBytesQueue = [];
+    const original = AudioContext.prototype.decodeAudioData;
+    Object.defineProperty(AudioContext.prototype, "decodeAudioData", {
+      configurable: true,
+      value: function(this: AudioContext, data: ArrayBuffer) {
+        const queue = (window as unknown as { __audioDecodedBytesQueue: number[] }).__audioDecodedBytesQueue;
+        const bytes = queue.shift();
+        if (bytes === undefined) return original.call(this, data);
+        const length = bytes / (2 * Float32Array.BYTES_PER_ELEMENT);
+        return Promise.resolve({
+          length,
+          numberOfChannels: 2,
+          sampleRate: 44_100,
+          duration: 1,
+          getChannelData: () => new Float32Array([0.1, 0.1]),
+        } as unknown as AudioBuffer);
+      },
+    });
+  });
+}
+
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -588,4 +611,118 @@ test("undo and redo restore the correct audio asset after replacing a track", as
   await page.locator("#redoBtn").click();
   await expect(page.locator("#audioStatus")).toContainText("replacement.wav", { timeout: 10_000 });
   await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+});
+
+test("project-wide audio memory budget rejects an import without replacing existing media", async ({ page }) => {
+  await installFakeAudioMemoryDecoder(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const queue = (window as unknown as { __audioDecodedBytesQueue: number[] }).__audioDecodedBytesQueue;
+    queue.push(80 * 1024 * 1024, 80 * 1024 * 1024);
+  });
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "first-memory-track.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(440),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("first-memory-track.wav", { timeout: 10_000 });
+
+  await page.locator("#audioTrackTabs .add-tab").click();
+  const tabs = page.locator("#audioTrackTabs .audio-track-tab:not(.add-tab)");
+  await expect(tabs).toHaveCount(2);
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "over-budget-track.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(880),
+  });
+
+  await expect(page.locator("#toastMsg")).toContainText("128 MiB decoded-audio memory limit", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).toContainText("No audio loaded on this track.");
+  await expect(tabs.nth(0)).toContainText("first-memory-track.wav");
+  const storedCount = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("animeforge-studio-db", 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction("audioAssets", "readonly");
+      const request = tx.objectStore("audioAssets").count();
+      return await new Promise<number>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+  expect(storedCount).toBe(1);
+});
+
+test("over-budget restored audio is clearly deferred and can be prioritized without relinking", async ({ page }, testInfo) => {
+  await installFakeAudioMemoryDecoder(page);
+  await page.goto("/");
+  const project = await page.evaluate(async () => {
+    const assetIds = ["memory-audio-one", "memory-audio-two"];
+    const records = [];
+    for (const assetId of assetIds) {
+      const blob = new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0])], { type: "audio/wav" });
+      const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const now = new Date().toISOString();
+      records.push({ assetId, name: `${assetId}.wav`, mimeType: "audio/wav", size: blob.size, sha256, createdAt: now, updatedAt: now, blob });
+    }
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("animeforge-studio-db", 2);
+      request.onupgradeneeded = () => {
+        const upgradeDb = request.result;
+        if (!upgradeDb.objectStoreNames.contains("projects")) upgradeDb.createObjectStore("projects", { keyPath: "project_id" });
+        if (!upgradeDb.objectStoreNames.contains("audioAssets")) upgradeDb.createObjectStore("audioAssets", { keyPath: "assetId" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("audioAssets", "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      for (const record of records) tx.objectStore("audioAssets").put(record);
+    });
+    db.close();
+    const base = structuredClone((window as unknown as { animeforge: { getProject: () => Record<string, unknown> } }).animeforge.getProject());
+    const makeTrack = (id: string, name: string, assetId: string) => ({
+      id, name, durationSec: 1, sampleRate: 44_100, peaks: Array(96).fill(0.2), visemes: [],
+      volume: 1, muted: false, offsetFrames: 0, trimStartSec: 0, trimEndSec: 1, assetId,
+    });
+    base.audioTracks = [
+      makeTrack("memory-track-one", "Memory Track One", assetIds[0]),
+      makeTrack("memory-track-two", "Memory Track Two", assetIds[1]),
+    ];
+    return base;
+  });
+  await page.evaluate(() => {
+    const queue = (window as unknown as { __audioDecodedBytesQueue: number[] }).__audioDecodedBytesQueue;
+    queue.push(80 * 1024 * 1024, 80 * 1024 * 1024, 80 * 1024 * 1024, 80 * 1024 * 1024);
+  });
+  const projectPath = testInfo.outputPath("over-budget-audio-project.animeforge.json");
+  await writeFile(projectPath, JSON.stringify(project));
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#openProjectBtn").click();
+  await page.locator("#openProjectInput").setInputFiles(projectPath);
+
+  const tabs = page.locator("#audioTrackTabs .audio-track-tab:not(.add-tab)");
+  await expect(tabs).toHaveCount(2);
+  await expect(page.locator("#toastMsg")).toContainText("128 MiB audio memory limit", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).toContainText("Memory Track One");
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+  await expect(tabs.nth(1)).toHaveAttribute("title", /project memory budget is full/);
+  await expect(tabs.nth(1)).not.toContainText("⚠");
+
+  await tabs.nth(1).click();
+  await expect(page.locator("#audioStatus")).toContainText("Memory Track Two", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Not loaded");
+  await expect(tabs.nth(0)).toHaveAttribute("title", /project memory budget is full/);
+  await expect(tabs.nth(0)).not.toContainText("⚠");
 });
