@@ -838,43 +838,116 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
   await page.locator("#playBtn").click();
 });
 
-test("offline multi-track mixer produces the expected PCM levels across trims and offsets", async ({ page }) => {
+test("MP4 export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
   await page.goto("/");
-  const samples = await page.evaluate(async () => {
-    const modulePath: string = "/src/studio/mp4Exporter.ts";
-    const { mixAudioTracksOffline } = await import(modulePath);
-    const makeBuffer = () => {
-      const buffer = new AudioBuffer({
-        length: 48_000,
-        numberOfChannels: 1,
-        sampleRate: 48_000,
-      });
-      buffer.getChannelData(0).fill(0.2);
-      return buffer;
+  const codecSupport = await page.evaluate(async () => {
+    if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
+    try {
+      const [video, audio] = await Promise.all([
+        VideoEncoder.isConfigSupported({
+          codec: "avc1.42001f",
+          width: 960,
+          height: 540,
+          bitrate: 800_000,
+          framerate: 12,
+        }),
+        AudioEncoder.isConfigSupported({
+          codec: "mp4a.40.2",
+          numberOfChannels: 2,
+          sampleRate: 48_000,
+          bitrate: 128_000,
+        }),
+      ]);
+      return Boolean(video.supported && audio.supported);
+    } catch {
+      return false;
+    }
+  });
+  test.skip(!codecSupport, "This browser does not expose both H.264 and AAC WebCodecs encoders.");
+
+  const importTrack = async (name: string, frequency: number) => {
+    await page.locator("#audioFileInput").setInputFiles({
+      name,
+      mimeType: "audio/wav",
+      buffer: createTestWav(frequency),
+    });
+    await expect(page.locator("#audioStatus")).toContainText(name, { timeout: 10_000 });
+  };
+
+  await importTrack("early-track.wav", 880);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importTrack("late-track.wav", 440);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importTrack("muted-track.wav", 1320);
+
+  await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    project.audioTracks[0] = {
+      ...project.audioTracks[0],
+      offsetFrames: -2,
+      trimStartSec: 0,
+      trimEndSec: 0.3,
+      volume: 0.25,
+      muted: false,
     };
-    const mixed = await mixAudioTracksOffline(
-      [
-        { buffer: makeBuffer(), offsetFrames: 1, trimStartSec: 0.1, trimEndSec: 0.6, volume: 0.5 },
-        { buffer: makeBuffer(), offsetFrames: 0, trimStartSec: 0.2, trimEndSec: 0.5, volume: 0.25 },
-        { buffer: makeBuffer(), offsetFrames: -1, trimStartSec: 0.1, trimEndSec: 0.8, volume: 0.1 },
-      ],
-      4,
-      1,
-      48_000
-    );
-    if (!mixed) throw new Error("The offline mixer returned no PCM for audible tracks.");
-    const channel = mixed.getChannelData(0);
-    const sampleAt = (seconds: number) => channel[Math.round(seconds * mixed.sampleRate)];
-    return {
-      duration: mixed.duration,
-      levels: [0.1, 0.275, 0.4, 0.6, 0.8].map(sampleAt),
+    project.audioTracks[1] = {
+      ...project.audioTracks[1],
+      offsetFrames: 2,
+      trimStartSec: 0,
+      trimEndSec: 0.3,
+      volume: 0.5,
+      muted: false,
     };
+    project.audioTracks[2] = {
+      ...project.audioTracks[2],
+      offsetFrames: 0,
+      trimStartSec: 0,
+      trimEndSec: 0.3,
+      volume: 1,
+      muted: true,
+    };
+    const master = document.querySelector("#audioVolume") as HTMLInputElement | null;
+    if (master) master.value = "50";
+    (window as any).animeforge.render();
   });
 
-  expect(samples.duration).toBeCloseTo(1, 3);
-  expect(samples.levels[0]).toBeCloseTo(0.07, 2);
-  expect(samples.levels[1]).toBeCloseTo(0.17, 2);
-  expect(samples.levels[2]).toBeCloseTo(0.12, 2);
-  expect(samples.levels[3]).toBeCloseTo(0.1, 2);
-  expect(Math.abs(samples.levels[4])).toBeLessThan(0.005);
+  await page.locator("#exportMenuBtn").click();
+  const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
+  await page.locator("#exportMp4Btn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+  const bytes = await readFile(filePath!);
+  expect(bytes.byteLength).toBeGreaterThan(1_000);
+  expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+
+  const decoded = await page.evaluate(async (rawBytes: number[]) => {
+    const context = new AudioContext();
+    try {
+      const encoded = Uint8Array.from(rawBytes);
+      const audio = await context.decodeAudioData(encoded.buffer);
+      const channel = audio.getChannelData(0);
+      const rms = (startSec: number, endSec: number) => {
+        const start = Math.max(0, Math.floor(startSec * audio.sampleRate));
+        const end = Math.min(channel.length, Math.floor(endSec * audio.sampleRate));
+        let sum = 0;
+        for (let index = start; index < end; index++) sum += channel[index] * channel[index];
+        return Math.sqrt(sum / Math.max(1, end - start));
+      };
+      return {
+        duration: audio.duration,
+        early: rms(0.04, 0.10),
+        late: rms(0.24, 0.31),
+        afterClips: rms(0.54, 0.62),
+      };
+    } finally {
+      await context.close();
+    }
+  }, Array.from(bytes));
+
+  expect(decoded.duration).toBeGreaterThan(0.5);
+  expect(decoded.early).toBeGreaterThan(0.015);
+  expect(decoded.late).toBeGreaterThan(decoded.early * 1.5);
+  expect(decoded.afterClips).toBeLessThan(0.01);
 });
