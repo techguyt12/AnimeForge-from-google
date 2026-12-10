@@ -274,6 +274,9 @@ test("clampAudioClip and audioSampleTimeForFrame respect offset and trim", () =>
   assert.ok(t6 !== null && Math.abs(t6 - 0.5) < 1e-6);
   const t18 = audioSampleTimeForFrame(18, frames, 12, clip);
   assert.ok(t18 !== null && Math.abs(t18 - 1.5) < 1e-6);
+
+  const trimEndFrame = audioSampleTimeForFrame(36, frames.concat(frames), 12, clip);
+  assert.equal(trimEndFrame, null);
 });
 
 test("buildFrameSvg renders text strokes and encodeAnimatedGif creates valid GIF89a bytes", () => {
