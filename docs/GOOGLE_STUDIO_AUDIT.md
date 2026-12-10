@@ -161,7 +161,9 @@ A new browser regression imports three audio tracks, stores independent offset, 
 
 GitHub Actions passed for commit `f0f329505809a3f655e19bb203d9596bca33ae65`: TypeScript passed, all 27 unit tests passed, the production build passed, and all 17 Playwright browser/server tests passed.
 
-**Still not verified:** rendered WebM/MP4 output with multiple audible tracks has not yet been decoded and compared against a reference mix; long-duration audio/video drift has not been measured; browser/device codec behavior and low-memory Android performance remain unverified. The scheduler tests validate timing plans, not the final acoustic output. The previously documented 128 MiB retained decoded-audio cache limit is not a strict peak-memory ceiling.
+A follow-up browser acceptance test now validates actual WebM audio output rather than only its schedule: it exports a three-track project with separate positive/negative offsets, trims, two different track volumes, a muted third track and a 50% master volume; decodes the downloaded WebM audio with Web Audio; and measures RMS windows to confirm the earlier clip is audible, the later louder clip has the expected higher level, and audio is silent after the clips end. GitHub Actions passed for test commit `36ca20f6950af9ee8ddb4cb3d68a3baef320af16`: TypeScript passed, all 27 unit tests passed, the production build passed, and all 18 Playwright browser/server tests passed.
+
+**Still not verified:** this environment does not expose the AAC WebCodecs encoder, so the corresponding multi-track MP4 audio decode test is skipped; only the existing MP4 container smoke test runs here. Multi-track WebM has decoded-output coverage, but MP4 mixed-audio output still needs validation on an AAC-capable browser/device. Long-duration audio/video drift has not been measured; browser/device codec behavior and low-memory Android performance remain unverified. The previously documented 128 MiB retained decoded-audio cache limit is not a strict peak-memory ceiling.
 
 ## Integration constraints
 
