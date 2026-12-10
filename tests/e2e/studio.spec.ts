@@ -283,7 +283,7 @@ test("microphone stream is released when MediaRecorder setup fails", async ({ pa
   });
 
   await page.goto("/");
-  await page.locator("#openAudioStripBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
   await page.locator("#recordAudioBtn").click();
   await expect(page.locator("#toastMsg")).toContainText("simulated recorder setup failure", { timeout: 10_000 });
   await expect.poll(() => page.evaluate(() => (window as any).__micStoppedTracks())).toBe(1);
@@ -321,7 +321,7 @@ test("late microphone permission from a replaced project cannot reset a newer re
   });
 
   await page.goto("/");
-  await page.locator("#openAudioStripBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
   const recordButton = page.locator("#recordAudioBtn");
   await recordButton.click();
   await page.waitForFunction(() => (window as any).__fakeMicRequests?.length === 1);
