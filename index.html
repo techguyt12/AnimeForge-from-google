@@ -690,6 +690,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
 import { createStoredZip, readStoredZip } from "/src/studio/projectPackage.ts";
 import {
   createAudioAsset,
+  deleteAudioAsset,
   getAudioAsset,
   saveAudioAsset,
   saveAudioAssets,
@@ -710,9 +711,9 @@ import {
   let xsheetOpen=false, cameraPreviewEnabled=true, activeRigDrag=null, fxSnapshotTaken=false;
   const audioBuffers=new Map();
   const missingAudioTrackIds=new Set();
-  let audioHydrationGeneration=0;
+  let audioHydrationGeneration=0, audioOperationGeneration=0;
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
-  let audioStripOpen=false, audioRecorder=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
+  let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
   let viewFlipped=false, viewAngleDeg=0, rotateDrag=null, focusMode=false, spaceDown=false, spaceUsedForPan=false, soloLayerId=null;
   let rulerGuide={mode:"off",cx:CANVAS_WIDTH/2,cy:CANVAS_HEIGHT/2,angleDeg:0,rx:160,ry:95}, rulerDrag=null;
@@ -753,6 +754,22 @@ import {
   }
   function resetAudioRuntime(){
     audioHydrationGeneration++;
+    audioOperationGeneration++;
+    // A project switch invalidates pending imports/recordings. Stop microphone
+    // capture now; the eventual onstop callback also checks its generation.
+    if(audioRecorder&&audioRecorder.state!=="inactive"){
+      try{audioRecorder.stop();}catch(_){}
+    }
+    if(audioRecorderStream){
+      audioRecorderStream.getTracks().forEach(track=>track.stop());
+      audioRecorderStream=null;
+    }
+    audioRecorder=null;
+    audioRecording=false;
+    if($("recordAudioBtn")){
+      $("recordAudioBtn").textContent="● Mic";
+      $("recordAudioBtn").classList.remove("rec-active");
+    }
     audioBuffers.clear();
     missingAudioTrackIds.clear();
     activeTrackId=null;
@@ -3290,9 +3307,24 @@ import {
     drawAudioWaveform();
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
-  function setLoadedAudio(decoded,name,asset){
-    let tr=activeTrack();
+  function assertAudioImportTarget(projectId,trackId,generation){
+    if(generation!==audioOperationGeneration||!project||project.project_id!==projectId){
+      throw new Error("The active project changed while audio was being prepared. The file was not added.");
+    }
+    const tracks=project.audioTracks||[];
+    if(trackId){
+      if(!tracks.some(track=>track.id===trackId)){
+        throw new Error("The destination audio track no longer exists. Select it and import again.");
+      }
+    }else if(tracks.length){
+      throw new Error("An audio track was added while the file was being prepared. Select the intended track and import again.");
+    }
+  }
+  function setLoadedAudio(decoded,name,asset,targetTrackId=null){
+    let tr=targetTrackId?(project.audioTracks||[]).find(track=>track.id===targetTrackId):null;
+    if(targetTrackId&&!tr)throw new Error("The destination audio track no longer exists. Select it and import again.");
     if(!tr){
+      if((project.audioTracks||[]).length)throw new Error("The audio track list changed while the file was being prepared. Select the destination track and import again.");
       if(!project.audioTracks)project.audioTracks=[];
       tr={id:"track-1",name,durationSec:decoded.duration,sampleRate:decoded.sampleRate,peaks:[],visemes:[],volume:1,muted:false,offsetFrames:0,trimStartSec:0,trimEndSec:decoded.duration};
       project.audioTracks.push(tr);
@@ -3308,7 +3340,7 @@ import {
     pruneAudioBuffersToCurrentProject();
     audioBuffers.set(asset.assetId,decoded);
     missingAudioTrackIds.delete(tr.id);
-    loadedAudioBuffer=decoded;
+    syncLoadedAudioBuffer();
     syncLegacyAudio();
     if(!audioStripOpen)toggleAudioStrip(true);
     markDirty(false,false);renderSceneInspectorControls();
@@ -3344,18 +3376,30 @@ import {
   if($("stripImportAudioBtn"))$("stripImportAudioBtn").onclick=()=>$("audioFileInput").click();
   if($("audioFileInput"))$("audioFileInput").onchange=async e=>{
     const file=e.target.files?.[0];if(!file)return;
+    const targetProjectId=project.project_id;
+    const targetTrackId=activeTrack()?.id||null;
+    const operationGeneration=audioOperationGeneration;
+    let savedAssetId=null;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
       if(file.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Audio files are limited to 64 MiB per track.");
       if(!file.type.startsWith("audio/")&&!/\.(aac|aif|aiff|flac|m4a|mp3|ogg|opus|wav|webm)$/i.test(file.name))throw new Error("Please choose a supported audio file.");
       const decoded=await audioCtx.decodeAudioData(await file.arrayBuffer());
       if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded audio exceeds the 96 MiB memory limit for one track.");
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
       const asset=await createAudioAsset(file,file.name,makeId("audio"));
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
       await saveAudioAsset(asset);
+      savedAssetId=asset.assetId;
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
       snapshot();
-      setLoadedAudio(decoded,file.name,asset);
+      setLoadedAudio(decoded,file.name,asset,targetTrackId);
+      savedAssetId=null;
       toast(`Loaded and stored audio "${file.name}"`);
-    }catch(err){toast("Could not decode audio file: "+(err?.message||"unsupported format"));}
+    }catch(err){
+      if(savedAssetId){try{await deleteAudioAsset(savedAssetId);}catch(_){}}
+      toast("Could not import audio file: "+(err?.message||"unsupported format"));
+    }
     e.target.value="";
   };
   if($("recordAudioBtn"))$("recordAudioBtn").onclick=async()=>{
@@ -3366,39 +3410,57 @@ import {
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){
       toast("Microphone recording is unavailable in this browser");return;
     }
+    const targetProjectId=project.project_id;
+    const targetTrackId=activeTrack()?.id||null;
+    const operationGeneration=audioOperationGeneration;
     try{
       const micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+      try{assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);}
+      catch(err){micStream.getTracks().forEach(track=>track.stop());throw err;}
       const recChunks=[];
       const rec=new MediaRecorder(micStream);
-      audioRecorder=rec;audioRecording=true;
+      audioRecorder=rec;audioRecorderStream=micStream;audioRecording=true;
       $("recordAudioBtn").textContent="■ Stop";
       $("recordAudioBtn").classList.add("rec-active");
       rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)recChunks.push(ev.data);};
       rec.onstop=async()=>{
         micStream.getTracks().forEach(t=>t.stop());
-        audioRecording=false;audioRecorder=null;
-        if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
+        if(audioRecorder===rec){
+          audioRecording=false;audioRecorder=null;
+          if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
+        }
+        if(audioRecorderStream===micStream)audioRecorderStream=null;
+        let savedAssetId=null;
         try{
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
           const blob=new Blob(recChunks,{type:rec.mimeType||"audio/webm"});
           if(!blob.size)return;
           if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
           if(blob.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Recording exceeds the 64 MiB per-track limit.");
           const decoded=await audioCtx.decodeAudioData(await blob.arrayBuffer());
           if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded recording exceeds the 96 MiB memory limit for one track.");
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
           const name=`mic-take-${project.frames.length}f.webm`;
           const asset=await createAudioAsset(blob,name,makeId("audio"));
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
           await saveAudioAsset(asset);
+          savedAssetId=asset.assetId;
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
           snapshot();
-          setLoadedAudio(decoded,name,asset);
+          setLoadedAudio(decoded,name,asset,targetTrackId);
+          savedAssetId=null;
           toast(`Recorded and stored ${decoded.duration.toFixed(1)}s audio`);
-        }catch(err){toast("Could not process mic recording: "+(err?.message||"error"));}
+        }catch(err){
+          if(savedAssetId){try{await deleteAudioAsset(savedAssetId);}catch(_){}}
+          if(operationGeneration===audioOperationGeneration)toast("Could not process mic recording: "+(err?.message||"error"));
+        }
       };
       rec.start();
       toast("Recording mic… click Stop when done");
     }catch(err){
-      audioRecording=false;audioRecorder=null;
+      audioRecording=false;audioRecorder=null;audioRecorderStream=null;
       if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
-      toast("Microphone permission denied or unavailable");
+      toast("Microphone permission denied or unavailable: "+(err?.message||"error"));
     }
   };
   if($("audioVolume"))$("audioVolume").oninput=()=>{$("audioVolOut").textContent=$("audioVolume").value+"%";};
