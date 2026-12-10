@@ -140,3 +140,28 @@ test("local server allows same-origin collaboration and rejects a hostile origin
 
   await expect(trustedRoomInit).resolves.toMatchObject({ type: "room:init", roomId: "origin-test" });
 });
+
+test("integrated timeline exposes every layer and keeps the advanced X-Sheet tracks", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+
+  const rows = page.locator("#framesStrip .timeline-track-row");
+  expect(await rows.count()).toBeGreaterThan(1);
+  const firstRow = rows.first();
+  await expect(firstRow.locator(".timeline-cel")).toHaveCount(8);
+
+  await firstRow.locator(".timeline-cel").nth(1).click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("2 / 8");
+  await expect(firstRow).toHaveClass(/active-layer/);
+
+  await firstRow.locator(".timeline-cel").nth(1).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#currentFrameLabel")).toHaveText("3 / 8");
+
+  await page.locator("#toggleXSheetBtn").click();
+  await expect(page.locator("#xsheetPanel")).toBeVisible();
+  await expect(page.locator("#xsheetPanel")).toContainText("2.5D Camera");
+  await expect(page.locator("#xsheetPanel")).toContainText("IK Rig / Mouth");
+});
