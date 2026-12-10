@@ -837,3 +837,43 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
 
   await page.locator("#playBtn").click();
 });
+
+test("offline multi-track mixer produces the expected PCM levels across trims and offsets", async ({ page }) => {
+  await page.goto("/");
+  const samples = await page.evaluate(async () => {
+    const { mixAudioTracksOffline } = await import("/src/studio/mp4Exporter.ts");
+    const makeBuffer = () => {
+      const buffer = new AudioBuffer({
+        length: 48_000,
+        numberOfChannels: 1,
+        sampleRate: 48_000,
+      });
+      buffer.getChannelData(0).fill(0.2);
+      return buffer;
+    };
+    const mixed = await mixAudioTracksOffline(
+      [
+        { buffer: makeBuffer(), offsetFrames: 1, trimStartSec: 0.1, trimEndSec: 0.6, volume: 0.5 },
+        { buffer: makeBuffer(), offsetFrames: 0, trimStartSec: 0.2, trimEndSec: 0.5, volume: 0.25 },
+        { buffer: makeBuffer(), offsetFrames: -1, trimStartSec: 0.1, trimEndSec: 0.8, volume: 0.1 },
+      ],
+      4,
+      1,
+      48_000
+    );
+    if (!mixed) throw new Error("The offline mixer returned no PCM for audible tracks.");
+    const channel = mixed.getChannelData(0);
+    const sampleAt = (seconds: number) => channel[Math.round(seconds * mixed.sampleRate)];
+    return {
+      duration: mixed.duration,
+      levels: [0.1, 0.275, 0.4, 0.6, 0.8].map(sampleAt),
+    };
+  });
+
+  expect(samples.duration).toBeCloseTo(1, 3);
+  expect(samples.levels[0]).toBeCloseTo(0.07, 2);
+  expect(samples.levels[1]).toBeCloseTo(0.17, 2);
+  expect(samples.levels[2]).toBeCloseTo(0.12, 2);
+  expect(samples.levels[3]).toBeCloseTo(0.1, 2);
+  expect(Math.abs(samples.levels[4])).toBeLessThan(0.005);
+});
