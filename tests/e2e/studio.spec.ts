@@ -665,7 +665,7 @@ test("over-budget restored audio is clearly deferred and can be prioritized with
   await page.goto("/");
   const project = await page.evaluate(async () => {
     const assetIds = ["memory-audio-one", "memory-audio-two"];
-    const records = [];
+    const records: Array<{ assetId: string; name: string; mimeType: string; size: number; sha256: string; createdAt: string; updatedAt: string; blob: Blob }> = [];
     for (const assetId of assetIds) {
       const blob = new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0])], { type: "audio/wav" });
       const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
