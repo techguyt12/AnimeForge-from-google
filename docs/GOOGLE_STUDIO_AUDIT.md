@@ -120,7 +120,25 @@ A second reliability pass addresses asynchronous operations that can finish afte
 
 The expanded GitHub Actions run completed successfully for code commit `7788058055237c1debc3f09776d45b4da2cf65c0`: TypeScript passed, all 25 unit tests passed, the production build passed, and all 14 Playwright browser/server tests passed. The added coverage verifies: microphone stream cleanup if MediaRecorder construction fails; stale microphone permission responses cannot reset a newer recording; IndexedDB write failure leaves the previous track intact; a file import remains attached to its captured track; a project switch cancels a pending import; audio restores from Project Library; portable package save/import works in a fresh browser profile; legacy JSON audio can be relinked; and audio replacement Undo/Redo restores the correct assets. The user then pulled the complete branch through docs commit `35c6f13` and independently passed `bun install --frozen-lockfile`, `bun run check` (TypeScript, 25/25 unit tests and production build), and `bun run test:e2e` (14/14 browser tests) on Windows. The working tree was clean. The local build emitted a non-blocking Vite native-config warning about `__dirname`; it did not affect build or test results.
 
-Remaining gaps: browser codec coverage is limited to the tested WAV fixture; asset garbage collection/reference counting is not implemented, so old blobs are retained intentionally; collaborative room snapshots do not transfer audio blobs; the quota regression simulates a synchronous IndexedDB write failure and does not reproduce all browser/storage pressure scenarios; multiple-track offset/trim/mute/volume round-trip and longer audio/video sync still need dedicated acceptance tests. Audio also has a per-track decoded limit of 96 MiB and a four-track UI limit, but no project-wide decoded-memory budget yet; four accepted tracks could therefore retain up to roughly 384 MiB of raw AudioBuffer sample data before other browser/runtime overhead. This should be addressed and tested before treating multi-track audio as Android-ready. This follow-up is donor-only and does not change the primary AnimeForge repository.
+Remaining gaps: browser codec coverage is limited to the tested WAV fixture; asset garbage collection/reference counting is not implemented, so old blobs are retained intentionally; collaborative room snapshots do not transfer audio blobs; the quota regression simulates a synchronous IndexedDB write failure and does not reproduce all browser/storage pressure scenarios; multiple-track offset/trim/mute/volume round-trip and longer audio/video sync still need dedicated acceptance tests. A follow-up now caps the retained decoded-audio cache for the entire project at 128 MiB. This is a cache ceiling, not a strict physical peak-memory guarantee: decoding a new track can temporarily allocate its AudioBuffer before the app knows whether it fits. Android device profiling and lower-memory stress tests remain required. This follow-up is donor-only and does not change the primary AnimeForge repository.
+
+
+### Follow-up: project-wide decoded-audio memory budget
+
+**Updated:** 2026-12-11  
+**Branch:** `parity/main-studio-foundation`  
+**Code/test commit:** `7095641ccad859cff55340bad65fbc74dd1d9d7a`
+
+The previous per-track limit allowed four tracks to retain up to roughly 384 MiB of decoded samples. The donor now applies a 128 MiB project-wide decoded-audio cache limit:
+
+- New audio imports and microphone recordings are refused before their media Blob is persisted when adding the decoded buffer would exceed the project's cache budget. Existing audio is not replaced by a rejected import.
+- When opening an older project whose tracks exceed the budget, the app loads tracks in order until the budget is used and marks remaining tracks as deferred, not missing. Their original Blobs stay in IndexedDB.
+- Clicking a deferred track prioritizes it during rehydration; another track may then become deferred. Removing a track triggers a rehydration attempt so a previously deferred track may load.
+- The UI distinguishes missing media from media deferred by the memory budget.
+
+GitHub Actions passed for the memory-budget follow-up: TypeScript, 25/25 unit tests, production build, and 16/16 Playwright browser/server tests. The two new browser tests verify import rejection without replacing existing media and deferred-track prioritization when restoring an older project.
+
+**Validation still required:** the user's Windows run covers the previous 14-test commit, not this newer memory-budget commit. Run the updated 16-test branch on Windows, then test on the lowest supported Android device. The 128 MiB value bounds retained AudioBuffers, but a single decode may temporarily allocate up to the 96 MiB per-track limit on top of the existing cache; it is not a hard browser-process memory ceiling.
 
 ## Integration constraints
 
