@@ -160,7 +160,17 @@ export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
           try { tx.abort(); } catch { /* The transaction may already be aborting. */ }
           return;
         }
-        store.put(asset);
+        try {
+          store.put(asset);
+        } catch (error) {
+          // IndexedDB can throw synchronously here (for example QuotaExceededError
+          // or DataCloneError). Abort the whole batch so callers never mistake a
+          // partially or unsuccessfully persisted asset set for success.
+          conflictError = error instanceof Error
+            ? error
+            : new Error("Failed to store project audio media.");
+          try { tx.abort(); } catch { /* The transaction may already be aborting. */ }
+        }
       };
     }
     try {
