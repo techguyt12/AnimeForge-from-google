@@ -10,7 +10,7 @@ The actual Studio UI is served from the root `index.html`. Its drawing/timeline 
 - Dev server: Express + Vite middleware, started by `bun run dev`.
 - Production server: Express serves the Vite `dist/` build, started by `bun run start`.
 - AI Director: server-side `@google/genai`; the browser never receives the Gemini API key.
-- Local project storage: project JSON and local recovery in browser storage. See the limitations below before relying on media portability.
+- Project recovery and library: project documents in browser storage / IndexedDB; original audio files are held as separate IndexedDB Blob assets and referenced by asset ID.
 
 The React entry files are currently unused scaffold code. They do not render the main Studio.
 
@@ -53,18 +53,19 @@ For an intentional deployment, configure `HOST=0.0.0.0` at the platform boundary
 - GIF, WebM, SVG sequence, sprite-sheet and MP4 export paths.
 - WebSocket room presence, cursors and project snapshot synchronization.
 - Browser IndexedDB project library helpers.
+- Durable audio media assets with SHA-256 integrity checks, portable `.animeforge` project packages, package import/export and missing-media relinking for legacy JSON projects.
 
 This list describes code present in the repository. It does **not** claim each workflow has passed end-to-end acceptance testing.
 
 ## Known limitations and safety boundaries
 
-- Audio source files are currently held in an in-memory browser map. The project JSON stores track metadata and waveform/viseme data, but does not embed or persist the original audio bytes. Audio imported in one session is therefore not yet portable across reloads or devices. Keep the original source file available; audio portability is a repair/integration blocker.
+- Audio imported or recorded on the updated parity branch is stored as a Blob in a separate IndexedDB asset store, linked from the project by `assetId` and protected by SHA-256 verification. New `.animeforge` downloads contain a manifest, the project JSON and any available `assets/audio/<asset-id>.<extension>` files. Legacy `.animeforge.json` files remain importable, but because the old format never contained source bytes, those tracks are marked missing and must be relinked. Audio files are limited to 64 MiB each, decoded buffers to 96 MiB per track, and portable packages to 256 MiB. Old asset records are deliberately retained rather than automatically deleted; safe garbage collection across saved projects, recovery records and undo history is still outstanding. Remote collaboration does not currently transfer audio media.
 - Remote collaboration is intentionally disabled when the server binds to a non-loopback host. Local collaboration connections must pass same-origin checks. Secure authenticated remote rooms are not implemented yet.
 - The Studio scripting console runs trusted code in the page context. It is not a sandbox. Only run scripts you have written or reviewed and trust.
 - AI Director is rate-limited per server-side client address and its returned storyboard is validated before the browser receives it. For a public deployment, still use an authenticated platform boundary and monitor provider usage.
 - The project format is labelled `animeforge.drawing-project` version 1 but contains donor-only audio, rig and camera extensions not yet defined by the main repository's version-1 project contract. Do not assume lossless interchange with the primary AnimeForge app until the shared schema and migrations are agreed.
 - MP4 export is being repaired against Mediabunny. Browser codec support varies; unsupported devices must receive a clear error/fallback.
-- The current unit suite covers utility functions. CI adds install, typecheck, unit-test and production-build gates; browser, server, AI, media persistence and real encoded MP4 tests remain separate acceptance work.
+- CI runs a frozen-lockfile install, TypeScript typecheck, utility and ZIP-package unit tests, a production build, and Playwright browser/server integration tests. Those browser tests now cover portable audio package save/import in a fresh browser profile and legacy JSON missing-media relinking. This does not yet certify every audio codec, multi-hour sync, collaboration media transfer or real MP4 playback on every target device.
 
 ## Relationship to the main AnimeForge repository
 
