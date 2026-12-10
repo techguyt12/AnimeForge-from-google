@@ -34,7 +34,7 @@ function readStoredZipEntries(bytes: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-function createTestWav(): Buffer {
+function createTestWav(frequency = 440): Buffer {
   const sampleRate = 22_050;
   const sampleCount = Math.floor(sampleRate * 0.3);
   const pcmBytes = sampleCount * 2;
@@ -53,7 +53,7 @@ function createTestWav(): Buffer {
   wav.write("data", 36);
   wav.writeUInt32LE(pcmBytes, 40);
   for (let i = 0; i < sampleCount; i++) {
-    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 12_000);
+    const sample = Math.round(Math.sin((2 * Math.PI * frequency * i) / sampleRate) * 12_000);
     wav.writeInt16LE(sample, 44 + i * 2);
   }
   return wav;
@@ -302,6 +302,33 @@ test("legacy JSON audio tracks can be relinked instead of silently appearing ava
     mimeType: "audio/wav",
     buffer: createTestWav(),
   });
+  await expect(page.locator("#audioStatus")).toContainText("replacement.wav", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+});
+
+
+test("undo and redo restore the correct audio asset after replacing a track", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "original.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(440),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("original.wav", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "replacement.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(880),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("replacement.wav", { timeout: 10_000 });
+
+  await page.locator("#undoBtn").click();
+  await expect(page.locator("#audioStatus")).toContainText("original.wav", { timeout: 10_000 });
+  await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
+
+  await page.locator("#redoBtn").click();
   await expect(page.locator("#audioStatus")).toContainText("replacement.wav", { timeout: 10_000 });
   await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
 });
