@@ -259,6 +259,61 @@ test("integrated timeline exposes every layer and keeps the advanced X-Sheet tra
 });
 
 
+test("late microphone permission from a replaced project cannot reset a newer recording", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = {
+      pending: [] as Array<(stream: MediaStream) => void>,
+    };
+    (window as unknown as { __fakeMicRequests: typeof state.pending }).__fakeMicRequests = state.pending;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: () => new Promise<MediaStream>((resolve) => state.pending.push(resolve)),
+      },
+    });
+    class StubMediaRecorder {
+      state: RecordingState = "inactive";
+      ondataavailable: ((event: BlobEvent) => void) | null = null;
+      onstop: ((event: Event) => void) | null = null;
+      constructor(_stream: MediaStream) {}
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        this.onstop?.(new Event("stop"));
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", {
+      configurable: true,
+      value: StubMediaRecorder,
+    });
+  });
+
+  await page.goto("/");
+  const recordButton = page.locator("#recordAudioBtn");
+  await recordButton.click();
+  await page.waitForFunction(() => (window as any).__fakeMicRequests?.length === 1);
+
+  // Replacing the project invalidates the first, still-pending permission request.
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await recordButton.click();
+  await page.waitForFunction(() => (window as any).__fakeMicRequests?.length === 2);
+
+  const resolveMicRequest = async (index: number) => {
+    await page.evaluate((requestIndex) => {
+      const requests = (window as any).__fakeMicRequests as Array<(stream: MediaStream) => void>;
+      const stream = { getTracks: () => [{ stop: () => {} }] } as unknown as MediaStream;
+      requests[requestIndex](stream);
+    }, index);
+  };
+
+  // Resolve the new request first, then the stale request from the old project.
+  await resolveMicRequest(1);
+  await expect(recordButton).toHaveText("■ Stop");
+  await resolveMicRequest(0);
+  await expect(recordButton).toHaveText("■ Stop");
+});
+
 test("an in-flight audio import stays attached to the track selected when import began", async ({ page }) => {
   await page.goto("/");
   await page.locator("#audioFileInput").setInputFiles({
