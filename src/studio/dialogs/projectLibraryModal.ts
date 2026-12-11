@@ -86,10 +86,16 @@ export function createProjectLibraryModal(bridge: StudioModalBridge) {
       openBtn.type = "button";
       openBtn.textContent = "Open";
       openBtn.onclick = async () => {
-        const loaded = await loadLibraryProject(item.project_id);
-        if (loaded) {
+        openBtn.disabled = true;
+        try {
+          const loaded = await loadLibraryProject(item.project_id);
+          if (!loaded) throw new Error("This saved project could not be found.");
           bridge.loadProjectFromData(loaded);
           libraryDialog.close();
+        } catch (error) {
+          bridge.toast(error instanceof Error ? error.message : "Could not open the saved project.");
+        } finally {
+          openBtn.disabled = false;
         }
       };
       const delBtn = document.createElement("button");
@@ -97,9 +103,16 @@ export function createProjectLibraryModal(bridge: StudioModalBridge) {
       delBtn.className = "danger";
       delBtn.textContent = "Delete";
       delBtn.onclick = async () => {
-        await deleteLibraryProject(item.project_id);
-        await refreshLibraryList();
-        bridge.toast("Removed from library");
+        delBtn.disabled = true;
+        try {
+          await deleteLibraryProject(item.project_id);
+          await refreshLibraryList();
+          bridge.toast("Removed from library");
+        } catch (error) {
+          bridge.toast(error instanceof Error ? error.message : "Could not remove the saved project.");
+        } finally {
+          delBtn.disabled = false;
+        }
       };
       btns.append(openBtn, delBtn);
       row.append(meta, btns);
@@ -125,13 +138,19 @@ export function createProjectLibraryModal(bridge: StudioModalBridge) {
   sortSelect.onchange = renderItems;
 
   saveToLibBtn.onclick = async () => {
+    const originalText = saveToLibBtn.textContent;
+    saveToLibBtn.disabled = true;
+    saveToLibBtn.textContent = "Saving…";
     try {
       const proj = bridge.getProject();
       await saveLibraryProject(proj);
-      bridge.toast(`Saved "${proj.name}" to IndexedDB library`);
+      bridge.toast(`Saved "${proj.name || "Untitled animation"}" to IndexedDB library`);
       await refreshLibraryList();
     } catch (err: unknown) {
       bridge.toast(err instanceof Error ? err.message : "Library save failed");
+    } finally {
+      saveToLibBtn.disabled = false;
+      saveToLibBtn.textContent = originalText;
     }
   };
 
