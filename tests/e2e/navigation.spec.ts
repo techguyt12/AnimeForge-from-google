@@ -11,6 +11,11 @@ test("Home separates project setup, storyboard planning and the drawing studio",
 
   await page.locator('#animeforgeNavigation [data-route="project"]').first().click();
   await expect(page.getByRole("heading", { name: "Create a project" })).toBeVisible();
+  await expect(page.locator("[data-workspace-choice='drawing']")).toBeVisible();
+  await expect(page.locator("[data-workspace-choice='animation']")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("[data-workspace-choice='rigging']").click();
+  await expect(page.locator("[data-workspace-choice='rigging']")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("[data-workspace-choice='animation']").click();
   await page.locator('#animeforgeNavigation [data-action="new-wizard"]').click();
   await expect(page.locator("#newProjectWizardModal.open")).toBeVisible();
   await page.locator("#newProjectWizardModal").getByRole("button", { name: "Cancel" }).click();
@@ -25,6 +30,22 @@ test("Home separates project setup, storyboard planning and the drawing studio",
   await expect(page.locator('#aiDirectorModal textarea[aria-label="Animation prompt"]')).toHaveValue(sceneIdea);
 
   expect(pageErrors).toEqual([]);
+});
+
+
+test("Project setup applies the selected workspace before entering Studio", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('#animeforgeNavigation [data-route="project"]').first().click();
+
+  await page.locator("[data-workspace-choice='rigging']").click();
+  await expect(page.locator("[data-workspace-choice='rigging']")).toHaveAttribute("aria-pressed", "true");
+  await page.locator('#animeforgeNavigation [data-action="new-wizard"]').click();
+  await expect(page.locator("#newProjectWizardModal.open")).toBeVisible();
+
+  await page.locator("#newProjectWizardModal").getByRole("button", { name: "Create Scene" }).click();
+  await expect(page.locator("body")).toHaveClass(/af-nav-studio/);
+  await expect(page.locator("#workspaceSelect")).toHaveValue("rigging");
+  await expect(page.locator("#stageCanvas")).toBeVisible();
 });
 
 test("Studio can return to Home and resume without reloading the project", async ({ page }) => {
