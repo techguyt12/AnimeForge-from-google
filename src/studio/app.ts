@@ -493,6 +493,15 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   function toast(message,opts={}){const el=$("toast"),msg=$("toastMsg"),undoBtn=$("toastUndoBtn");if(msg)msg.textContent=message;else el.textContent=message;if(undoBtn){const showUndo=Boolean(opts&&opts.undo&&undoStack.length);undoBtn.classList.toggle("hidden",!showUndo);}el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),opts&&opts.undo?4000:2100);}
   if($("toastUndoBtn"))$("toastUndoBtn").onclick=()=>{undo();$("toast").classList.remove("show");};
   function confirmDialog(title,text,action="Continue"){ $("modalTitle").textContent=title;$("modalText").textContent=text;$("modalText").classList.remove("hidden");$("modalInput").classList.add("hidden");$("modalConfirm").textContent=action;$("confirmModal").classList.add("open");return new Promise(resolve=>{modalResolve=resolve;}); }
+  function confirmProjectReplacement(action="Replace project"){
+    if(!dirty)return Promise.resolve(true);
+    const currentName=project?.name||"Untitled animation";
+    return confirmDialog(
+      "Unsaved project changes",
+      `"${currentName}" has unsaved edits. Continuing will discard them and replace the browser recovery draft. Save a project file first if you want to keep this work.`,
+      action
+    );
+  }
   function promptDialog(title,defaultValue="",action="Save"){
     $("modalTitle").textContent=title;
     $("modalText").textContent="";
@@ -2512,7 +2521,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     card.classList.toggle("hidden",!show);
   }
   if($("quickstartCloseBtn"))$("quickstartCloseBtn").onclick=dismissQuickstart;
-  if($("qsBlankBtn"))$("qsBlankBtn").onclick=()=>{dismissQuickstart();modals.openNewProjectWizard();};
+  if($("qsBlankBtn"))$("qsBlankBtn").onclick=()=>$("newProjectBtn").click();
   if($("qsSampleBtn"))$("qsSampleBtn").onclick=()=>{dismissQuickstart();$("sampleProjectBtn").click();};
   if($("qsAiBtn"))$("qsAiBtn").onclick=()=>{dismissQuickstart();modals.openAiDirector();};
   if($("qsLibraryBtn"))$("qsLibraryBtn").onclick=()=>{dismissQuickstart();modals.openLibrary();};
@@ -3617,8 +3626,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   $("projectName").oninput=()=>{project.name=$("projectName").value;markDirty();};
   $("saveProjectBtn").onclick=()=>{void saveProject();};$("openProjectBtn").onclick=()=>$("openProjectInput").click();
-  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);appNavigation?.showStudio();}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
-  $("newProjectBtn").onclick=async()=>{if(dirty&&!await confirmDialog("Start a new project?","Unsaved edits stay in this browser. Save a project file if you want a permanent copy.","Continue"))return;modals.openNewProjectWizard();};
+  $("openProjectInput").onchange=async e=>{const input=e.target,file=input.files?.[0];if(!file)return;try{if(!await confirmProjectReplacement("Discard edits & open file"))return;await openProjectFile(file);appNavigation?.showStudio();}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}finally{input.value="";}};
+  $("newProjectBtn").onclick=async()=>{if(!await confirmProjectReplacement("Discard edits & continue"))return;modals.openNewProjectWizard();};
   async function exportWebM(){
     if(playing)stopPlayback();
     const btn=$("exportVideoBtn");
@@ -3954,8 +3963,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   if($("exportMp4Btn"))$("exportMp4Btn").onclick=exportMp4;
   $("sampleProjectBtn").onclick=async()=>{
-    if(dirty&&!await confirmDialog("Open the sample animation?","Your current project has unsaved edits. Save a project file first if you want to keep them.","Open sample"))return;
-    dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
+    if(!await confirmProjectReplacement("Discard edits & open sample"))return;
+    dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;projectSessionGeneration++;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
     try{localStorage.removeItem(RECOVERY_KEY);localStorage.removeItem(RECOVERY_STATUS_KEY);}catch(_){}
     autosaveWarningShown=false;$("projectName").value=project.name;$("canvasBackground").value=project.canvas.background;$("fpsSelect").value=String(project.fps);$("saveStatus").textContent="Sample ready";$("saveStatus").classList.remove("unsaved");renderAll();toast("Editable sample ready · press Play");appNavigation?.showStudio();
   };
@@ -4255,6 +4264,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       toast(`AI Director ${mode === "append" ? "appended" : "staged"} ${nextFrames.length} editable frames`);
       appNavigation?.showStudio();
     },
+    confirmReplaceProject: (action) => confirmProjectReplacement(action || "Discard edits & open project"),
     loadProjectFromData: (data) => {
       try {
         dismissQuickstart();
@@ -4427,7 +4437,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
         run: () => applyWorkspacePreset(wp.id, true, false),
       })),
       { id: "ws-reset", category: "Workspace", title: "Restore Default Workspace", keywords: "reset layout", run: () => applyWorkspacePreset("default", true, false) },
-      { id: "proj-new", category: "Project", title: "New Project Wizard…", keywords: "aspect ratio blank", run: () => modals.openNewProjectWizard() },
+      { id: "proj-new", category: "Project", title: "New Project Wizard…", keywords: "aspect ratio blank", run: () => $("newProjectBtn")?.click() },
       { id: "proj-sample", category: "Project", title: "Open Bouncing Ball Sample", keywords: "demo sample", run: () => $("sampleProjectBtn")?.click() },
       { id: "proj-lib", category: "Project", title: "Open Project Library", keywords: "saved indexeddb", run: () => modals.openLibrary() },
       { id: "proj-save", category: "Project", title: "Save Project (.animeforge)", keywords: "download backup", run: () => $("saveProjectBtn")?.click() },
@@ -4460,11 +4470,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     openProjectFile: () => $("openProjectInput").click(),
     openProjectLibrary: () => { void modals.openLibrary(); },
     openAiDirector: (initialPrompt) => modals.openAiDirector(initialPrompt),
-    confirmReplaceProject: async () => !dirty || await confirmDialog(
-      "Open a saved project?",
-      "Your current project has unsaved edits. Save a project file first if you want to keep them.",
-      "Open project"
-    ),
+    confirmReplaceProject: () => confirmProjectReplacement("Discard edits & open project"),
     loadProjectFromData: (data) => {
       loadNormalizedProject(data);
       toast(`Opened "${project.name}" from your Project Library`);

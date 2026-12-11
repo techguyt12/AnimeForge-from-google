@@ -283,9 +283,11 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
         open.addEventListener("click", async () => {
           open.disabled = true;
           try {
-            if (!(await bridge.confirmReplaceProject())) return;
             const data = await loadLibraryProject(item.project_id);
             if (!data) throw new Error("This saved project could not be found.");
+            // Confirm after the async read so edits made while IndexedDB is loading
+            // are included in the replacement warning.
+            if (!(await bridge.confirmReplaceProject())) return;
             bridge.loadProjectFromData(data);
             showStudio();
           } catch (error) {

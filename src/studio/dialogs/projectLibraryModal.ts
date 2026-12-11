@@ -90,6 +90,7 @@ export function createProjectLibraryModal(bridge: StudioModalBridge) {
         try {
           const loaded = await loadLibraryProject(item.project_id);
           if (!loaded) throw new Error("This saved project could not be found.");
+          if (bridge.confirmReplaceProject && !(await bridge.confirmReplaceProject("Open saved project"))) return;
           bridge.loadProjectFromData(loaded);
           libraryDialog.close();
         } catch (error) {

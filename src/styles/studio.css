@@ -273,7 +273,7 @@ body.audio-strip-open .timeline{grid-template-rows:44px auto minmax(0,1fr) 24px}
 .toast.show{opacity:1;transform:translateY(0);pointer-events:auto}
 .toast button{padding:3px 8px;font-size:11px;border-radius:6px;background:var(--accent-soft);border-color:var(--accent);color:var(--accent2);font-weight:700}
 .toast button.hidden{display:none}
-.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,13,.72);backdrop-filter:blur(4px);display:none;place-items:center;z-index:60}
+.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,13,.72);backdrop-filter:blur(4px);display:none;place-items:center;z-index:110}
 .modal-backdrop.open{display:grid}
 .modal{width:min(430px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow);color:var(--text)}
 .modal h2{font-size:15px;margin:0 0 8px}
