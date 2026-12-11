@@ -1550,6 +1550,70 @@ test("HSV color picker renders non-black gradients, radial Ink preset switches b
   await expect(page.locator("body")).toHaveClass(/pure-white-canvas/);
 });
 
+test("Canvas-Only Focus Mode, Top Brush Context Bar, and enriched Pop-up Palette streamline animation workflow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  // Top Brush Context Bar provides preset selector and instant Eraser toggle
+  const ctxBar = page.locator("#contextBar");
+  await expect(ctxBar.locator('select[aria-label="Brush preset"]')).toBeVisible();
+  await ctxBar.getByRole("button", { name: "Eraser (E)" }).click();
+  await expect(page.locator('.tool[data-tool="eraser"]')).toHaveClass(/active/);
+  await page.keyboard.press("e");
+  await expect(page.locator('.tool[data-tool="pencil"]')).toHaveClass(/active/);
+
+  // Right-click Pop-up Palette exposes recent swatches, size controls, and Onion toggle
+  await page.locator("#stageCanvas").click({ button: "right", position: { x: 300, y: 200 } });
+  await expect(page.locator("#radialPalette.open")).toBeVisible();
+  await expect(page.locator("#radialSwatches .radial-swatch")).toHaveCount(8);
+  await page.locator("#radialSizeUpBtn").click();
+  await expect(page.locator("#radialSizeOut")).toHaveText("7 px");
+  await page.locator('#radialPalette [data-action="onion"]').click();
+  await expect(page.locator("#onionBtn")).toHaveClass(/toggle-on/);
+
+  // Tab enters true Canvas-Only Focus Mode hiding top/stage/context/timeline bars and showing corner Focus HUD
+  await page.locator("#addFrameBtn").click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("2 / 2");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("body")).toHaveClass(/focus-mode/);
+  await expect(page.locator(".stagebar")).toBeHidden();
+  await expect(page.locator("#contextBar")).toBeHidden();
+  await expect(page.locator("#focusHud")).toBeVisible();
+  await expect(page.locator("#focusOnionBtn")).toHaveClass(/toggle-on/);
+  await expect(page.locator("#stageCanvas")).toBeVisible();
+  const focusCanvasBox = await page.locator("#canvasWrap").boundingBox();
+  expect(focusCanvasBox).not.toBeNull();
+  expect(focusCanvasBox!.height).toBeGreaterThan(500);
+
+  // Step frame using Krita-style ',' and '.' shortcuts inside Focus Mode
+  await page.keyboard.press(",");
+  await expect(page.locator("#focusFrameBadge")).toHaveText("1 / 2");
+  await page.keyboard.press(".");
+  await expect(page.locator("#focusFrameBadge")).toHaveText("2 / 2");
+
+  await page.locator("#focusExitBtn").click();
+  await expect(page.locator("body")).not.toHaveClass(/focus-mode/);
+  await expect(page.locator(".stagebar")).toBeVisible();
+});
+
+test("Top bar and timeline are minimizable and restorable for distraction-free canvas focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  await page.locator("#toggleTopbarBtn").click();
+  await expect(page.locator("body")).toHaveClass(/topbar-collapsed/);
+  await expect(page.locator("#topbarRestoreBar")).toBeVisible();
+  await page.locator("#restoreTopbarBtn").click();
+  await expect(page.locator("body")).not.toHaveClass(/topbar-collapsed/);
+
+  await page.locator("#toggleTimelineCollapseBtn").click();
+  await expect(page.locator("body")).toHaveClass(/timeline-collapsed/);
+  await expect(page.locator("#framesStrip")).toBeHidden();
+  await page.locator("#toggleTimelineCollapseBtn").click();
+  await expect(page.locator("body")).not.toHaveClass(/timeline-collapsed/);
+  await expect(page.locator("#framesStrip")).toBeVisible();
+});
+
 test("Animation Studio fits desktop (1440x900), folded (344x882), and unfolded (717x512) viewports without clipping primary controls", async ({ page }) => {
   for (const vp of [
     { width: 1440, height: 900 },
