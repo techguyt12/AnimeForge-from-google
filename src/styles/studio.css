@@ -821,3 +821,20 @@ body[data-active-tool="rig"] .context-bar {
   #screeningBtn,
   #settingsHubMenuBtn { display: none !important; }
 }
+
+/* Advanced stage toggles are hidden in the compact row but available inside View. */
+.stage-view-group #toggleXSheetBtn,
+.stage-view-group #rotateAngleBtn,
+.stage-view-group .onion-split {
+  display: inline-flex !important;
+}
+#screeningMenuBtn,
+#settingsMenuBtn { display: none !important; }
+@media (max-width: 768px) {
+  #screeningBtn,
+  #settingsHubMenuBtn { display: none !important; }
+  #screeningMenuBtn,
+  #settingsMenuBtn { display: flex !important; }
+  .toolbar:has(.tool-group[open]) { overflow: visible; }
+  #specialistToolGroup .tool-group-popover { left: auto; right: 0; }
+}
