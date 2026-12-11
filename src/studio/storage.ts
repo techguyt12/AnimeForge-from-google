@@ -1,3 +1,9 @@
+import { summarizeLibraryProjectRecord } from "./domain/projectLibrary";
+import type { LibraryProjectRecord, LibraryProjectSummary } from "./domain/projectLibrary";
+import { validateStudioProject } from "./domain/projectValidation";
+
+export type { LibraryProjectSummary } from "./domain/projectLibrary";
+
 const DB_NAME = "animeforge-studio-db";
 const DB_VERSION = 2;
 const STORE_PROJECTS = "projects";
@@ -20,15 +26,6 @@ export interface AudioAssetRecord {
 }
 
 export interface NewAudioAsset extends AudioAssetRecord {}
-
-export interface LibraryProjectSummary {
-  project_id: string;
-  name: string;
-  updated_at: string;
-  frameCount: number;
-  width: number;
-  height: number;
-}
 
 function openStudioDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -218,21 +215,21 @@ export async function deleteAudioAsset(assetId: string): Promise<void> {
   }
 }
 
-export async function saveLibraryProject(project: {
-  project_id: string;
-  name: string;
-  updated_at: string;
-  canvas: { width: number; height: number };
-  frames: unknown[];
-}): Promise<void> {
+export async function saveLibraryProject(project: LibraryProjectRecord): Promise<void> {
+  // The modal bridge hands us a live project, but validate again at the storage
+  // boundary so malformed or partially mutated records never enter IndexedDB.
+  validateStudioProject(project);
+
+  const storedRecord: LibraryProjectRecord = {
+    ...project,
+    updated_at: project.updated_at || new Date().toISOString(),
+  };
+
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_PROJECTS, "readwrite");
     const completed = waitForTransaction(tx, "Failed to save project to library.");
-    tx.objectStore(STORE_PROJECTS).put({
-      ...project,
-      updated_at: project.updated_at || new Date().toISOString(),
-    });
+    tx.objectStore(STORE_PROJECTS).put(storedRecord);
     await completed;
   } finally {
     db.close();
@@ -245,34 +242,32 @@ export async function listLibraryProjects(): Promise<LibraryProjectSummary[]> {
     const tx = db.transaction(STORE_PROJECTS, "readonly");
     const completed = waitForTransaction(tx, "Could not finish listing library projects.");
     const req = tx.objectStore(STORE_PROJECTS).getAll();
-    const rows = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
-      req.onsuccess = () => resolve((req.result as Array<Record<string, unknown>>) || []);
+    const rows = await new Promise<unknown[]>((resolve, reject) => {
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
       req.onerror = () => reject(req.error || new Error("Failed to list library projects."));
     });
     await completed;
     return rows
-      .map((p) => ({
-        project_id: String(p.project_id || ""),
-        name: String(p.name || "Untitled animation"),
-        updated_at: String(p.updated_at || ""),
-        frameCount: Array.isArray(p.frames) ? p.frames.length : 1,
-        width: Number((p.canvas as { width?: number } | undefined)?.width || 960),
-        height: Number((p.canvas as { height?: number } | undefined)?.height || 540),
-      }))
+      .map(summarizeLibraryProjectRecord)
+      .filter((summary): summary is LibraryProjectSummary => summary !== null)
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   } finally {
     db.close();
   }
 }
 
-export async function loadLibraryProject<T = unknown>(projectId: string): Promise<T | null> {
+export async function loadLibraryProject(projectId: string): Promise<unknown | null> {
+  if (typeof projectId !== "string" || !projectId || projectId.length > 128) {
+    return null;
+  }
+
   const db = await openStudioDb();
   try {
     const tx = db.transaction(STORE_PROJECTS, "readonly");
     const completed = waitForTransaction(tx, "Could not finish loading library project.");
     const req = tx.objectStore(STORE_PROJECTS).get(projectId);
-    const item = await new Promise<T | null>((resolve, reject) => {
-      req.onsuccess = () => resolve((req.result as T) || null);
+    const item = await new Promise<unknown | null>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error || new Error("Failed to load library project."));
     });
     await completed;
