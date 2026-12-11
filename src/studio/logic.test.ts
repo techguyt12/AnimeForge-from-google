@@ -19,6 +19,7 @@ import {
   distanceToSegment,
   hitStroke,
   findStrokeAt,
+  selectionBounds,
   interpolateCameraAt,
   interpolateRigAt,
   normalizeAudioTracks,
@@ -548,6 +549,44 @@ test("findStrokeAt returns the topmost hit and handles missing layers", () => {
   assert.equal(findStrokeAt(layer, { x: 10, y: 10 }), 1);
   assert.equal(findStrokeAt(layer, { x: 100, y: 100 }), -1);
   assert.equal(findStrokeAt(null, { x: 10, y: 10 }), -1);
+});
+
+test("selectionBounds combines indexed stroke bounds and handles empty selections", () => {
+  const layer = {
+    strokes: [
+      {
+        tool: "pencil",
+        size: 4,
+        points: [{ x: 10, y: 20 }, { x: 30, y: 40 }],
+      },
+      {
+        tool: "pencil",
+        size: 8,
+        points: [{ x: -5, y: 5 }, { x: 5, y: 15 }],
+      },
+      {
+        tool: "pencil",
+        size: 4,
+        points: [],
+      },
+    ],
+  };
+
+  assert.deepEqual(selectionBounds(layer, [0, 1]), {
+    x: -13,
+    y: -3,
+    w: 49,
+    h: 49,
+  });
+  assert.deepEqual(selectionBounds(layer, [0]), {
+    x: 4,
+    y: 14,
+    w: 32,
+    h: 32,
+  });
+  assert.equal(selectionBounds(layer, [2]), null);
+  assert.equal(selectionBounds(layer, []), null);
+  assert.equal(selectionBounds(null, [0]), null);
 });
 
 test("resolveFontCss formats CSS font stacks deterministically", () => {
