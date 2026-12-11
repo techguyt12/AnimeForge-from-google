@@ -34,8 +34,7 @@ function readStoredZipEntries(bytes: Buffer): Map<string, Buffer> {
   return entries;
 }
 
-function createTestWav(frequency = 440, durationSec = 0.3): Buffer {
-  const sampleRate = 22_050;
+function createTestWav(frequency = 440, durationSec = 0.3, sampleRate = 22_050): Buffer {
   const sampleCount = Math.max(1, Math.floor(sampleRate * durationSec));
   const pcmBytes = sampleCount * 2;
   const wav = Buffer.alloc(44 + pcmBytes);
@@ -1054,11 +1053,121 @@ test("long WebM export keeps its audio timeline aligned with the video timeline"
 
   expect(timing.videoDuration).toBeGreaterThan(9.8);
   expect(timing.audioDuration).toBeGreaterThan(9.5);
-  expect(Math.abs(timing.videoDuration - timing.audioDuration)).toBeLessThan(0.35);
+  const driftMs = Math.abs(timing.videoDuration - timing.audioDuration) * 1000;
+  expect(driftMs, `WebM audio/video duration drift was ${driftMs.toFixed(2)} ms.`).toBeLessThan(20);
   expect(timing.beforeOffset).toBeLessThan(0.008);
   expect(timing.afterStart).toBeGreaterThan(0.015);
   expect(timing.beforeClipEnd).toBeGreaterThan(0.015);
   expect(timing.afterClipEnd).toBeLessThan(0.008);
+});
+
+test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page }) => {
+  test.skip(
+    process.env.ANIMEFORGE_LONG_SYNC !== "1",
+    "Set ANIMEFORGE_LONG_SYNC=1 to run the ten-minute real-time device acceptance test."
+  );
+  test.setTimeout(12 * 60 * 1000);
+
+  await page.goto("/");
+  const codecSupport = await page.evaluate(() => {
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
+    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+      || MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus");
+  });
+  test.skip(!codecSupport, "This browser does not expose WebM recording with Opus audio.");
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await page.locator("#toggleAudioStripBtn").click();
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "ten-minute-sync-tone.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(660, 600, 16_000),
+  });
+  await expect(page.locator("#audioStatus")).toContainText("ten-minute-sync-tone.wav", { timeout: 60_000 });
+
+  await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    const template = structuredClone(project.frames[0]);
+    project.frames = Array.from({ length: 150 }, (_, index) => {
+      const frame = structuredClone(template);
+      frame.duration = 48;
+      if (typeof frame.id === "string") frame.id = "long-sync-frame-" + index;
+      return frame;
+    });
+    project.fps = 12;
+    project.audioTracks[0] = {
+      ...project.audioTracks[0],
+      offsetFrames: 0,
+      trimStartSec: 0,
+      trimEndSec: 600,
+      volume: 0.8,
+      muted: false,
+    };
+    (window as any).animeforge.render();
+  });
+
+  await page.locator("#exportMenuBtn").click();
+  const downloadPromise = page.waitForEvent("download", { timeout: 11 * 60 * 1000 });
+  await page.locator("#exportVideoBtn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+
+  await page.route("**/ten-minute-sync-acceptance.webm", async (route) => {
+    await route.fulfill({ path: filePath!, contentType: "video/webm" });
+  });
+
+  const timing = await page.evaluate(async () => {
+    const response = await fetch("/ten-minute-sync-acceptance.webm");
+    if (!response.ok) throw new Error("Could not load the exported WebM for timing analysis.");
+    const blob = await response.blob();
+    const context = new AudioContext({ sampleRate: 16_000 });
+    try {
+      const audio = await context.decodeAudioData(await blob.arrayBuffer());
+      const channel = audio.getChannelData(0);
+      const rms = (startSec: number, endSec: number) => {
+        const start = Math.max(0, Math.floor(startSec * audio.sampleRate));
+        const end = Math.min(channel.length, Math.floor(endSec * audio.sampleRate));
+        let sum = 0;
+        for (let index = start; index < end; index++) sum += channel[index] * channel[index];
+        return Math.sqrt(sum / Math.max(1, end - start));
+      };
+
+      const url = URL.createObjectURL(blob);
+      const video = document.createElement("video");
+      video.preload = "auto";
+      video.muted = true;
+      video.playbackRate = 16;
+      video.src = url;
+      // MediaRecorder WebM may not contain a finite Duration metadata field.
+      // Fast playback to the ended event measures the actual video endpoint.
+      const videoDuration = await new Promise<number>((resolve, reject) => {
+        video.onended = () => resolve(video.currentTime);
+        video.onerror = () => reject(new Error("Could not play the exported ten-minute WebM."));
+        video.onloadedmetadata = () => { void video.play().catch(reject); };
+      });
+
+      return {
+        videoDuration,
+        audioDuration: audio.duration,
+        startRms: rms(2, 3),
+        middleRms: rms(300, 301),
+        endRms: rms(597, 598),
+      };
+    } finally {
+      await context.close();
+    }
+  });
+
+  const driftMs = Math.abs(timing.videoDuration - timing.audioDuration) * 1000;
+  expect(timing.videoDuration).toBeGreaterThan(599.5);
+  expect(timing.audioDuration).toBeGreaterThan(599.5);
+  expect(driftMs, `Ten-minute WebM A/V drift was ${driftMs.toFixed(2)} ms.`).toBeLessThan(20);
+  expect(timing.startRms).toBeGreaterThan(0.015);
+  expect(timing.middleRms).toBeGreaterThan(0.015);
+  expect(timing.endRms).toBeGreaterThan(0.015);
 });
 
 test("WebM export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
