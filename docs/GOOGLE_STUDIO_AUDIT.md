@@ -220,4 +220,77 @@ WebM export now uses Mediabunny's timestamped WebM muxer as the primary path. Vi
 
 An opt-in ten-minute media-timeline browser acceptance test is available with `ANIMEFORGE_LONG_SYNC=1`. It captures a 600-second project at 12 fps, decodes the exported WebM audio, plays the video through to its actual endpoint at accelerated playback, and requires less than 20 ms difference between the decoded audio and video endpoints. The fixture uses a 190-second mono source at 0 seconds and a 404-second mono source at the maximum supported 2,000-frame offset (166.667 seconds at 12 fps). This keeps each decoded source below the 96 MiB per-track ceiling and the pair below the 128 MiB project budget, while providing audible signal through 570.667 seconds. The timestamped audio samples include silent chunks through the full 600-second project duration. The test checks audible signal at 2, 200, 400 and 568 seconds, then verifies silence after 580 seconds while the audio track continues to project end.
 
-The ten-minute test is deliberately opt-in and is not executed by normal CI because it exercises a 600-second audio/video timeline and full-length encode/decode analysis, which consume more browser memory and CI time than the short regression. The timestamped muxer encodes this timeline offline rather than waiting ten real minutes. It has not yet been run on the user's Windows device. A passing short test establishes endpoint alignment over 10 seconds; it does not substitute for the ten-minute device result.
+The ten-minute test is deliberately opt-in and is not executed by normal CI because it exercises a 600-second audio/video timeline and full-length encode/decode analysis, which consume more browser memory and CI time than the short regression. The timestamped muxer encodes this timeline offline rather than waiting ten real minutes. The user subsequently ran it on Windows/Chromium on 2026-12-11: audio duration 600.013 s, video endpoint 600.020 s, endpoint difference 7.0 ms, and the sampled audible/silent windows passed. This is a successful Windows result, not an Android device result; it measures endpoint drift and sampled audio continuity rather than every frame's drift.
+
+## Android media acceptance gate — pending
+
+**Status: not yet tested on Android.** The desktop Chromium CI suite and Windows acceptance run do not certify Chrome on Android, Android System WebView, a native WebView wrapper, or low-memory phone behavior.
+
+### Secure origin and test environment
+
+The timestamped exporter depends on WebCodecs. Both `VideoEncoder` and `AudioEncoder` are available only in secure contexts, so verify `window.isSecureContext` is true before evaluating export support. Use HTTPS or another origin the browser recognises as secure; do not treat a plain `http://<PC-LAN-IP>` test as a valid WebCodecs test. References: [MDN VideoEncoder](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder) and [MDN AudioEncoder](https://developer.mozilla.org/en-US/docs/Web/API/AudioEncoder).
+
+Record the exact phone/tablet model, Android version, available RAM, Chrome version, Android System WebView version, app build/commit and whether the test runs in Chrome or inside the app's WebView. Test Chrome and the actual embedded WebView separately.
+
+### Per-device encoder probe
+
+Run this in the tested app page's developer console, using the project's actual canvas width, height and frame rate in place of the sample values:
+
+```js
+async function animeForgeEncoderProbe() {
+  const result = {
+    secureContext: window.isSecureContext,
+    videoEncoderAvailable: typeof VideoEncoder !== "undefined",
+    audioEncoderAvailable: typeof AudioEncoder !== "undefined",
+    mediaRecorderAvailable: typeof MediaRecorder !== "undefined",
+    video: {},
+    opus: false,
+  };
+
+  if (typeof VideoEncoder !== "undefined") {
+    for (const codec of ["vp09.00.10.08", "vp8"]) {
+      try {
+        const support = await VideoEncoder.isConfigSupported({
+          codec, width: 960, height: 540,
+          bitrate: 5_000_000, framerate: 12,
+          latencyMode: "quality",
+        });
+        result.video[codec] = support.supported === true;
+      } catch {
+        result.video[codec] = false;
+      }
+    }
+  }
+
+  if (typeof AudioEncoder !== "undefined") {
+    try {
+      const support = await AudioEncoder.isConfigSupported({
+        codec: "opus", sampleRate: 48_000,
+        numberOfChannels: 2, bitrate: 128_000,
+      });
+      result.opus = support.supported === true;
+    } catch {
+      result.opus = false;
+    }
+  }
+
+  console.table(result);
+  return result;
+}
+animeForgeEncoderProbe();
+```
+
+A visible API alone is not enough: the exact VP9/VP8 and Opus configurations must report support. If the timestamped encoders are unavailable, separately verify whether the MediaRecorder fallback is available and whether it produces a playable file.
+
+### Required device tests
+
+1. Open the production build in Chrome Android and export the sample project without audio, then a short project with one audio track.
+2. Repeat inside the actual Android System WebView/native wrapper. Do not infer WebView success from Chrome success.
+3. Export a multi-track project with positive and negative offsets, trims, mute, per-track volume and master volume; reopen the project and confirm the media remains linked.
+4. Test the 600-second timeline on a representative phone only after short exports are stable. Record audio duration, video playback endpoint, measured drift, file size, peak memory if available, temperature/throttling and whether the app is backgrounded during export.
+5. Test interruption and lifecycle behavior: rotate the device, background and resume the app, lock/unlock the screen, deny microphone permission, cancel/interrupt a download where supported, and repeat with low free storage.
+6. Confirm exports are saved to a user-accessible location, play in a second Android media player, and never leave a corrupt/empty file after an error.
+
+### Acceptance rule
+
+Do not mark Android export as verified until the same device/build records the full environment details, successfully exports and independently plays the sample and multi-track files, handles the unsupported-codec fallback or clear failure path, and passes the 600-second endpoint-drift target of less than 20 ms. A desktop CI pass is supporting evidence only.
