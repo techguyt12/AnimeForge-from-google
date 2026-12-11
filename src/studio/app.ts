@@ -3480,7 +3480,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     loadNormalizedProject(JSON.parse(raw));
     toast("Legacy JSON project opened. Any audio media not embedded in it must be relinked.");
   }
-  $("projectName").oninput=()=>markDirty();
+  $("projectName").oninput=()=>{project.name=$("projectName").value;markDirty();};
   $("saveProjectBtn").onclick=()=>{void saveProject();};$("openProjectBtn").onclick=()=>$("openProjectInput").click();
   $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);appNavigation?.showStudio();}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
   $("newProjectBtn").onclick=async()=>{if(dirty&&!await confirmDialog("Start a new project?","Unsaved edits stay in this browser. Save a project file if you want a permanent copy.","Continue"))return;modals.openNewProjectWizard();};
