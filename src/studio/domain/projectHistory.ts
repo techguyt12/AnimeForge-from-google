@@ -1,4 +1,4 @@
-import type { ReferenceImage, ReferenceImageMetadata, StudioProjectDocument } from "./project";
+import type { ReferenceImageMetadata, StudioProjectDocument } from "./project";
 
 declare const projectHistorySnapshotBrand: unique symbol;
 
