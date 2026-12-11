@@ -1600,6 +1600,7 @@ test("Top bar and timeline are minimizable and restorable for distraction-free c
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?autostart=1");
 
+  await page.locator("#studioMenuBtn").click();
   await page.locator("#toggleTopbarBtn").click();
   await expect(page.locator("body")).toHaveClass(/topbar-collapsed/);
   await expect(page.locator("#topbarRestoreBar")).toBeVisible();
@@ -1752,4 +1753,52 @@ test("a reference image import finishing after a project switch is discarded", a
   await expect(page.locator("#referenceList")).toContainText("No reference guides yet.");
   await expect(page.locator("#toast")).toContainText("active project changed");
   await expect(page.locator("#referenceList")).not.toContainText("late-reference");
+});
+
+test("Focused workspace groups secondary tools, contextualizes Inspector settings, and tucks away timeline extras", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  // Primary tools remain visible; specialist tools open only when needed.
+  await expect(page.locator('.toolbar [data-tool="pencil"]')).toBeVisible();
+  await expect(page.locator('.toolbar [data-tool="eraser"]')).toBeVisible();
+  await expect(page.locator('.toolbar [data-tool="line"]')).toBeHidden();
+  await page.locator("#shapeToolGroup > summary").click();
+  await expect(page.locator('#shapeToolGroup [data-tool="line"]')).toBeVisible();
+  await page.locator('#shapeToolGroup [data-tool="ellipse"]').click();
+  await expect(page.locator('.toolbar [data-tool="ellipse"]')).toHaveClass(/active/);
+  await expect(page.locator("#shapeToolGroup")).not.toHaveAttribute("open", "");
+
+  // Shape fill settings and bucket settings are independent contextual sections.
+  await expect(page.locator('#tabDraw [data-tool-scope="line rectangle ellipse"]')).toBeVisible();
+  await expect(page.locator('#tabDraw [data-tool-scope="bucket wand"]')).toBeHidden();
+  await page.locator('.toolbar [data-tool="bucket"]').click();
+  await expect(page.locator('#tabDraw [data-tool-scope="bucket wand"]')).toBeVisible();
+  await expect(page.locator('#tabDraw [data-tool-scope="line rectangle ellipse"]')).toBeHidden();
+
+  // Brush presets and specialist parameters are available but collapsed.
+  await page.locator('.toolbar [data-tool="pencil"]').click();
+  const presetDetails = page.locator('#presetPills').locator("xpath=ancestor::details[1]");
+  await expect(presetDetails).not.toHaveAttribute("open", "");
+  await presetDetails.locator("summary").click();
+  await expect(page.locator("#presetPills .preset-pill").first()).toBeVisible();
+  const advancedBrush = page.locator("#tabDraw .inspector-settings-disclosure").nth(1);
+  await expect(advancedBrush).not.toHaveAttribute("open", "");
+  await advancedBrush.locator("summary").click();
+  await expect(page.locator("#stabilizerInput")).toBeVisible();
+
+  // Timeline essentials stay visible; destructive and range actions are grouped.
+  await expect(page.locator("#addFrameBtn")).toBeVisible();
+  await expect(page.locator("#duplicateFrameBtn")).toBeVisible();
+  await expect(page.locator("#deleteFrameBtn")).toBeHidden();
+  await page.locator("#timelineFrameActions > summary").click();
+  await expect(page.locator("#deleteFrameBtn")).toBeVisible();
+  await page.locator("#timelineRangeActions > summary").click();
+  await expect(page.locator("#loopInBtn")).toBeVisible();
+
+  // Scene settings open conservatively, exposing only frame essentials by default.
+  await page.locator('#inspector [data-tab="scene"]').click();
+  await expect(page.locator('#tabScene [data-scene-section="frame"]')).not.toHaveClass(/collapsed/);
+  await expect(page.locator('#tabScene [data-scene-section="audio"]')).toHaveClass(/collapsed/);
+  await expect(page.locator('#tabScene [data-scene-section="rig"]')).toHaveClass(/collapsed/);
 });
