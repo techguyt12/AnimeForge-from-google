@@ -72,6 +72,16 @@ import {
   MAX_PROJECT_DECODED_AUDIO_BYTES,
   MAX_PROJECT_PACKAGE_BYTES,
 } from "./storage.ts";
+import type { StrokePoint, StudioStroke } from "./domain/constants.ts";
+import type {
+  AnimationFrame,
+  LayerGroup,
+  ReferenceImage,
+  StudioLayer,
+  StudioProjectDocument,
+  StudioProjectInput,
+} from "./domain/project.ts";
+import type { StudioSelectionState } from "./domain/selection.ts";
 (() => {
   document.body.classList.add("af-nav-pending");
   "use strict";
@@ -79,9 +89,19 @@ import {
   let appNavigation = null;
   const $ = (id) => document.getElementById(id);
   const stage = $("stageCanvas"), stageCtx = stage.getContext("2d");
-  let project, currentFrame=0, selectedFrameIndices=new Set([0]), lastSelectedFrame=0, selectedLayerId="layer-1", activeTool="pencil", onion=false, gridMode=0, symmetryMode=0, loopPlayback=true, activeInspectorTab="draw", playing=false, playHandle=0, lastTick=0, zoom=100;
-  let undoStack=[], redoStack=[], activeStroke=null, strokeBefore=null, dirty=false, toastTimer=0, modalResolve=null;
-  let selectedStrokeIndex=-1, selectedStrokeIndices=[], selectionDrag=null, lassoPoints=null, strokeClipboard=[], autosaveTimer=0, autosaveWarningShown=false, backgroundEditing=false;
+  let project: StudioProjectDocument,
+    currentFrame: StudioSelectionState["currentFrame"] = 0,
+    selectedFrameIndices: StudioSelectionState["selectedFrameIndices"] = new Set([0]),
+    lastSelectedFrame: StudioSelectionState["lastSelectedFrame"] = 0,
+    selectedLayerId: StudioSelectionState["selectedLayerId"] = "layer-1",
+    activeTool="pencil", onion=false, gridMode=0, symmetryMode=0, loopPlayback=true, activeInspectorTab="draw", playing=false, playHandle=0, lastTick=0, zoom=100;
+  let undoStack: string[] = [], redoStack: string[] = [], activeStroke: StudioStroke | null = null, strokeBefore: string | null = null, dirty=false, toastTimer=0, modalResolve=null;
+  let selectedStrokeIndex: StudioSelectionState["selectedStrokeIndex"] = -1,
+    selectedStrokeIndices: StudioSelectionState["selectedStrokeIndices"] = [],
+    selectionDrag=null,
+    lassoPoints: StrokePoint[] | null = null,
+    strokeClipboard: StudioStroke[] = [],
+    autosaveTimer=0, autosaveWarningShown=false, backgroundEditing=false;
   let selectedReferenceId=null, referenceDrag=null, hoverPoint=null, panDrag=null, opacitySnapshotTaken=false, activeEraserPreview=null;
   let xsheetOpen=false, cameraPreviewEnabled=true, activeRigDrag=null, fxSnapshotTaken=false;
   const audioBuffers=new Map();
@@ -116,8 +136,8 @@ import {
   const RECOVERY_FORMAT = "animeforge.local-recovery";
   const RECOVERY_LIMIT_CHARS = 1.5 * 1024 * 1024;
   const makeId = (prefix) => prefix + "-" + Math.random().toString(36).slice(2,9);
-  const emptyLayer = (name="Layer 1", id="layer-1") => ({id,name,visible:true,locked:false,alphaLock:false,clipToBelow:false,opacity:1,blendMode:"source-over",groupId:null,fx:{blurPx:0,brightness:100},strokes:[]});
-  const emptyFrame = (layers) => ({duration:1,viseme:"rest",layers:layers.map(l=>({...l,fx:{...(l.fx||{blurPx:0,brightness:100})},strokes:[]}))});
+  const emptyLayer = (name="Layer 1", id="layer-1"): StudioLayer => ({id,name,visible:true,locked:false,alphaLock:false,clipToBelow:false,opacity:1,blendMode:"source-over",groupId:null,fx:{blurPx:0,brightness:100},strokes:[]});
+  const emptyFrame = (layers: StudioLayer[]): AnimationFrame => ({duration:1,viseme:"rest",layers:layers.map(l=>({...l,fx:{...(l.fx||{blurPx:0,brightness:100})},strokes:[]}))});
   function setStageResolution(nextW, nextH) {
     W = Math.max(320, Math.min(3840, Math.round(nextW || 960)));
     H = Math.max(240, Math.min(2160, Math.round(nextH || 540)));
@@ -156,12 +176,12 @@ import {
     activeTrackId=null;
     loadedAudioBuffer=null;
   }
-  function newProject(name="Untitled animation") {
+  function newProject(name="Untitled animation"): StudioProjectDocument {
     const layer=emptyLayer("Drawing", "layer-1");
     return {schema:SCHEMA,schema_version:VERSION,project_id:makeId("project"),name,canvas:{width:W,height:H,background:"#ffffff"},fps:12,groups:[],references:[],audio:null,audioTracks:[],frames:[{duration:1,viseme:"rest",layers:[layer]}],created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
   }
 
-  function makeStarterAnimation(){
+  function makeStarterAnimation(): StudioProjectDocument {
     const sample=newProject("Bouncing ball · editable sample");sample.fps=12;
     const positions=[{x:280,y:400,rx:33,ry:27},{x:330,y:366,rx:32,ry:30},{x:380,y:300,rx:31,ry:33},{x:430,y:226,rx:30,ry:34},{x:480,y:188,rx:30,ry:34},{x:530,y:224,rx:31,ry:33},{x:580,y:300,rx:32,ry:31},{x:630,y:366,rx:34,ry:28}];
     const line=(tool,color,size,points,extra={})=>({tool,color,size,brushStyle:"pencil",stabilizer:0,filled:false,points,...extra});
@@ -258,12 +278,12 @@ import {
   }
   window.__ANIMEFORGE_PERF__={snapshot:performanceSummary,reset(){Object.assign(perf,{renders:0,lastRenderMs:0,totalRenderMs:0,maxRenderMs:0,cacheHits:0,cacheMisses:0,cacheEvictions:0,cacheInvalidations:0,thumbnailCacheHits:0,thumbnailCacheMisses:0,thumbnailCacheEvictions:0});}};
   function clone(value){return JSON.parse(JSON.stringify(value));}
-  function normalizeProject(data){if(data.project_id===undefined)data.project_id=makeId("project");if(!Array.isArray(data.groups))data.groups=[];if(!Array.isArray(data.references))data.references=[];data.audioTracks=normalizeAudioTracks(data.audioTracks,data.audio);data.audio=data.audioTracks[0]||null;for(const group of data.groups){if(typeof group.visible!=="boolean")group.visible=true;if(typeof group.collapsed!=="boolean")group.collapsed=false;if(typeof group.name!=="string"||!group.name)group.name="Layer group";if(group.parentId===undefined)group.parentId=null;}for(const ref of data.references){if(typeof ref.visible!=="boolean")ref.visible=true;if(typeof ref.locked!=="boolean")ref.locked=false;if(typeof ref.flipX!=="boolean")ref.flipX=false;if(!Number.isFinite(ref.opacity))ref.opacity=.35;if(!Number.isFinite(ref.x))ref.x=0;if(!Number.isFinite(ref.y))ref.y=0;if(!Number.isFinite(ref.width))ref.width=320;if(!Number.isFinite(ref.height))ref.height=180;if(!Number.isFinite(ref.assetWidth))ref.assetWidth=ref.width;if(!Number.isFinite(ref.assetHeight))ref.assetHeight=ref.height;}for(const frame of data.frames||[]){if(!frame.viseme)frame.viseme="rest";for(const layer of frame.layers||[]){if(typeof layer.locked!=="boolean")layer.locked=false;if(typeof layer.alphaLock!=="boolean")layer.alphaLock=false;if(typeof layer.clipToBelow!=="boolean")layer.clipToBelow=false;if(!layer.fx||typeof layer.fx!=="object")layer.fx={blurPx:0,brightness:100};if(!layer.blendMode)layer.blendMode="source-over";if(layer.groupId===undefined)layer.groupId=null;if(!Number.isFinite(layer.opacity))layer.opacity=1;}}return data;}
-  function registerReferenceAssets(data){for(const ref of data.references||[])if(typeof ref.dataUrl==="string")referenceAssetStore.set(ref.id,ref.dataUrl);}
+  function normalizeProject(data: StudioProjectInput): StudioProjectDocument {if(data.project_id===undefined)data.project_id=makeId("project");if(!Array.isArray(data.groups))data.groups=[];if(!Array.isArray(data.references))data.references=[];data.audioTracks=normalizeAudioTracks(data.audioTracks,data.audio);data.audio=data.audioTracks[0]||null;for(const group of data.groups){if(typeof group.visible!=="boolean")group.visible=true;if(typeof group.collapsed!=="boolean")group.collapsed=false;if(typeof group.name!=="string"||!group.name)group.name="Layer group";if(group.parentId===undefined)group.parentId=null;}for(const ref of data.references){if(typeof ref.visible!=="boolean")ref.visible=true;if(typeof ref.locked!=="boolean")ref.locked=false;if(typeof ref.flipX!=="boolean")ref.flipX=false;if(!Number.isFinite(ref.opacity))ref.opacity=.35;if(!Number.isFinite(ref.x))ref.x=0;if(!Number.isFinite(ref.y))ref.y=0;if(!Number.isFinite(ref.width))ref.width=320;if(!Number.isFinite(ref.height))ref.height=180;if(!Number.isFinite(ref.assetWidth))ref.assetWidth=ref.width;if(!Number.isFinite(ref.assetHeight))ref.assetHeight=ref.height;}for(const frame of data.frames||[]){if(!frame.viseme)frame.viseme="rest";for(const layer of frame.layers||[]){if(typeof layer.locked!=="boolean")layer.locked=false;if(typeof layer.alphaLock!=="boolean")layer.alphaLock=false;if(typeof layer.clipToBelow!=="boolean")layer.clipToBelow=false;if(!layer.fx||typeof layer.fx!=="object")layer.fx={blurPx:0,brightness:100};if(!layer.blendMode)layer.blendMode="source-over";if(layer.groupId===undefined)layer.groupId=null;if(!Number.isFinite(layer.opacity))layer.opacity=1;}}return data as StudioProjectDocument;}
+  function registerReferenceAssets(data: Pick<StudioProjectDocument, "references">): void {for(const ref of data.references||[])if(typeof ref.dataUrl==="string")referenceAssetStore.set(ref.id,ref.dataUrl);}
   function historySnapshot(){const copy=clone(project);copy.references=(copy.references||[]).map(ref=>{const metadata={...ref};delete metadata.dataUrl;return metadata;});return JSON.stringify(copy);}
   function hydrateHistorySnapshot(raw){const data=JSON.parse(raw);data.references=(data.references||[]).map(ref=>{const dataUrl=referenceAssetStore.get(ref.id);if(!dataUrl)throw new Error(`Reference image asset ${ref.id} is unavailable in undo history.`);return{...ref,dataUrl};});return data;}
   function pruneReferenceAssetStore(){const wanted=new Set((project.references||[]).map(ref=>ref.id));for(const raw of [...undoStack,...redoStack]){try{const state=JSON.parse(raw);for(const ref of state.references||[])wanted.add(ref.id);}catch(_){}}for(const id of referenceAssetStore.keys())if(!wanted.has(id))referenceAssetStore.delete(id);}
-  function selectedReference(){return project.references.find(ref=>ref.id===selectedReferenceId)||null;}
+  function selectedReference(): ReferenceImage | null {return project.references.find(ref=>ref.id===selectedReferenceId)||null;}
   function clearReferenceImageCache(){referenceImageCache.clear();}
   function ensureReferenceImage(ref){if(!ref)return null;let image=referenceImageCache.get(ref.id);if(image)return image;image=new Image();image.onload=()=>{renderStage();};image.onerror=()=>{toast(`Could not decode reference image: ${ref.name||"image"}`);};image.src=ref.dataUrl;referenceImageCache.set(ref.id,image);return image;}
   function drawReferenceImages(ctx){for(const ref of project.references||[]){if(ref.visible===false||!(ref.opacity>0))continue;const image=ensureReferenceImage(ref);if(!image||!image.complete||!image.naturalWidth)continue;ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,ref.opacity));if(ref.flipX){ctx.translate(ref.x+ref.width,ref.y);ctx.scale(-1,1);ctx.drawImage(image,0,0,ref.width,ref.height);}else ctx.drawImage(image,ref.x,ref.y,ref.width,ref.height);ctx.restore();}}
@@ -274,7 +294,7 @@ import {
   function removeReference(id){const index=project.references.findIndex(ref=>ref.id===id);if(index<0)return;snapshot();const [removed]=project.references.splice(index,1);referenceImageCache.delete(id);if(selectedReferenceId===id)selectedReferenceId=null;markDirty(false,false);renderReferences();renderStage();pruneReferenceAssetStore();toast(`Reference removed: ${removed.name||"image"}`);}
   async function importReferenceFile(file){if(!file)return;if(!["image/png","image/jpeg","image/webp"].includes(file.type)){toast("Choose a PNG, JPEG or WebP image");return;}if(file.size>8*1024*1024){toast("Reference image must be 8 MB or smaller");return;}if(project.references.length>=8){toast("Maximum of 8 reference images in this alpha version");return;}try{let bitmap;if(typeof createImageBitmap==="function")bitmap=await createImageBitmap(file);else{bitmap=await new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(file);image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Image could not be opened"));};image.src=url;});}const maxDimension=1600,scale=Math.min(1,maxDimension/bitmap.width,maxDimension/bitmap.height),width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Could not create image conversion canvas");ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);ctx.drawImage(bitmap,0,0,width,height);if(bitmap.close)bitmap.close();let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.82));if(!blob)throw new Error("Could not encode reference image");if(blob.size>650*1024)blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.65));if(!blob||blob.size>650*1024)throw new Error("Compressed reference is still too large; choose a smaller image");const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Could not read converted reference"));reader.readAsDataURL(blob);});const total=(project.references||[]).reduce((sum,ref)=>sum+(ref.dataUrl?.length||0),0)+dataUrl.length;const decodedPixels=(project.references||[]).reduce((sum,ref)=>sum+(ref.assetWidth||ref.width)*(ref.assetHeight||ref.height),0)+width*height;if(decodedPixels>8000000)throw new Error("Reference images exceed the 32 MiB decoded-pixel budget; remove an image or use a smaller one");if(total>1250000)throw new Error("Project reference-image storage limit reached. Remove an image or use a smaller one.");const ref={id:makeId("reference"),name:file.name.replace(/\.[^.]+$/,""),dataUrl,assetWidth:width,assetHeight:height,x:0,y:0,width,height,opacity:.35,visible:true,locked:false,flipX:false};const scaleToCanvas=Math.min(W*.82/width,H*.82/height);ref.width=Math.round(width*scaleToCanvas);ref.height=Math.round(height*scaleToCanvas);ref.x=Math.round((W-ref.width)/2);ref.y=Math.round((H-ref.height)/2);snapshot();referenceAssetStore.set(ref.id,dataUrl);project.references.push(ref);selectedReferenceId=ref.id;ensureReferenceImage(ref);markDirty(false,false);renderReferences();renderStage();pruneReferenceAssetStore();toast("Reference imported · use R to move it");}catch(err){toast(`Reference import failed: ${err.message}`);}}
   function setSelection(indices){const layer=layerNow();const count=layer?.strokes?.length||0;selectedStrokeIndices=[...new Set(indices)].filter(i=>Number.isInteger(i)&&i>=0&&i<count).sort((a,b)=>a-b);selectedStrokeIndex=selectedStrokeIndices.length?selectedStrokeIndices[selectedStrokeIndices.length-1]:-1;const hasSel=selectedStrokeIndices.length>0;if($("selectionInfo"))$("selectionInfo").textContent=hasSel?`${selectedStrokeIndices.length} stroke${selectedStrokeIndices.length===1?"":"s"} selected · transform in stage bar`:"No strokes selected · transform & edit in top canvas bar";if(typeof renderContextBar==="function")renderContextBar();if(typeof renderInspectorContext==="function")renderInspectorContext();}
-  function layerNow(){return project.frames[currentFrame].layers.find(l=>l.id===selectedLayerId) || project.frames[currentFrame].layers.find(l=>l.visible) || project.frames[currentFrame].layers[0];}
+  function layerNow(): StudioLayer | undefined {return project.frames[currentFrame].layers.find(l=>l.id===selectedLayerId) || project.frames[currentFrame].layers.find(l=>l.visible) || project.frames[currentFrame].layers[0];}
   function persistLocalDraft(){
     try{
       const record={format:RECOVERY_FORMAT,version:1,saved_at:new Date().toISOString(),project};
@@ -3242,7 +3262,7 @@ import {
       updateZoom(zoom+(e.deltaY<0?15:-15));
     }
   },{passive:false});
-  function validateProject(data){
+  function validateProject(data: StudioProjectDocument): boolean {
     if(!data||data.schema!==SCHEMA||data.schema_version!==VERSION)throw new Error("This is not a supported AnimeForge Drawing Studio project.");
     if(typeof data.project_id!=="string"||!data.project_id||data.project_id.length>128)throw new Error("Project identity is invalid.");
     const cw=data.canvas?.width,ch=data.canvas?.height;
@@ -3318,7 +3338,7 @@ import {
     }
     return true;
   }
-  function loadNormalizedProject(rawObj){
+  function loadNormalizedProject(rawObj: StudioProjectInput): void {
     const data=normalizeProject(rawObj);validateProject(data);
     stopPlayback();stopPlaybackAudio();resetAudioRuntime();setViewAngle(0);
     clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
