@@ -90,7 +90,7 @@ async function supportsTimestampedWebM(page: Page): Promise<boolean> {
         numberOfChannels: 2,
         bitrate: 128_000,
       });
-      return audio.supported;
+      return audio.supported === true;
     } catch {
       return false;
     }
