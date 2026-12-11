@@ -1679,7 +1679,8 @@ test("Command Palette, saved workspace presets, collapsible scene panels, and co
   await expect(page.locator("#commandPaletteModal")).not.toHaveClass(/open/);
   await expect(page.locator("#onionBtn")).toHaveClass(/toggle-on/);
 
-  // Workspace selector switches layout preset, activates tool, and persists across reload
+  // Workspace selector lives in More; it still switches the preset and persists across reload.
+  await page.locator("#studioMenuBtn").click();
   await page.locator("#workspaceSelect").selectOption("rigging");
   await expect(page.locator('#inspector [data-tab="scene"]')).toHaveClass(/active/);
   await expect(page.locator("#xsheetPanel")).toBeVisible();
@@ -1697,6 +1698,7 @@ test("Command Palette, saved workspace presets, collapsible scene panels, and co
   await expect(page.locator("#xsheetPanel")).toBeVisible();
 
   // Restore Default resets back to balanced Animation preset
+  await page.locator("#studioMenuBtn").click();
   await page.locator("#workspaceSelect").selectOption("default");
   await expect(page.locator("#workspaceSelect")).toHaveValue("animation");
   await expect(page.locator("#xsheetPanel")).toBeHidden();
