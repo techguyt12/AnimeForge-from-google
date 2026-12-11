@@ -229,7 +229,7 @@
             <div class="field"><label for="dualBrushSelect">Dual-Brush Tip</label><select id="dualBrushSelect"><option value="none" selected>None (Standard)</option><option value="grain">Rough Grain</option><option value="fiber">Canvas Fibers</option><option value="dots">Halftone Dots</option></select></div></div>
             </details>
           </div>
-          <div class="section" data-tool-scope="bucket wand" hidden>
+          <div class="section" data-tool-scope="bucket" hidden>
             <div class="section-title">Fill &amp; Bucket</div>
             <div class="field"><label for="bucketTolerance">Bucket tolerance</label><input id="bucketTolerance" type="range" min="5" max="80" value="28"><output id="bucketTolOutput">28</output></div>
             <div class="field"><label for="bucketSampleMerged">Sample all layers</label><input id="bucketSampleMerged" type="checkbox" checked></div>
@@ -251,7 +251,7 @@
             <div class="section-title">Selection</div>
             <div id="selectionInfo" class="selection-info">No strokes selected · transform &amp; edit in top canvas bar</div>
           </div>
-          <div class="section tool-options-note" data-tool-scope="text eyedropper pan" hidden><div class="section-title">Tool controls</div><p class="muted-note">Quick controls for this tool are shown in the bar above the canvas. Switch to Layers or Scene for project settings.</p></div>
+          <div class="section tool-options-note" data-tool-scope="text eyedropper pan wand" hidden><div class="section-title">Tool controls</div><p class="muted-note">Quick controls for this tool are shown in the bar above the canvas. Switch to Layers or Scene for project settings.</p></div>
         </div>
         <div id="tabLayers" class="tab-panel">
           <div class="section">
@@ -296,14 +296,14 @@
             </div>
           </div>
           <div class="section" data-scene-section="audio">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>Audio &amp; Lip-Sync</span><span class="chev" aria-hidden="true">▾</span></button><button id="importAudioBtn" type="button" class="small-action">＋ Audio</button></div>
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>Audio Preview &amp; Mouth Pose</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <input id="audioFileInput" type="file" accept="audio/*" class="hidden" aria-label="Import audio track">
               <div id="audioStatus" class="muted-note">No audio track loaded.</div>
               <canvas id="waveformCanvas" class="waveform-canvas" width="234" height="38" aria-label="Audio waveform"></canvas>
-              <div class="field"><label for="audioVolume">Volume</label><input id="audioVolume" type="range" min="0" max="100" value="85"><output id="audioVolOut">85%</output></div>
+              <div class="field"><label for="audioVolume">Playback volume</label><input id="audioVolume" type="range" min="0" max="100" value="85"><output id="audioVolOut">85%</output></div>
               <div class="field"><label for="frameVisemeSelect">Mouth viseme</label><select id="frameVisemeSelect"><option value="rest">Rest (Closed)</option><option value="A">A (Open)</option><option value="E">E (Wide)</option><option value="I">I (Narrow)</option><option value="O">O (Round)</option><option value="U">U (Pursed)</option></select></div>
-              <div class="layer-controls"><button id="audioMuteBtn" type="button" class="small-action">Mute</button><button id="autoLipSyncBtn" type="button" class="small-action">Auto Lip-Sync</button><button id="openAudioStripBtn" type="button" class="small-action">Track Strip</button></div>
+              <p class="muted-note">Import, record, mute, trim and run Auto Lip-Sync from the Timeline Audio strip.</p>
             </div>
           </div>
           <div class="section" data-scene-section="reference">
