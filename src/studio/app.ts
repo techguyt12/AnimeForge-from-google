@@ -122,7 +122,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   const audioBuffers=new Map();
   const missingAudioTrackIds=new Set();
   const memoryLimitedAudioTrackIds=new Set();
-  let audioHydrationGeneration=0, audioOperationGeneration=0, audioImportGeneration=0;
+  let audioHydrationGeneration=0, audioOperationGeneration=0, audioImportGeneration=0, referenceImportGeneration=0;
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
   let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioMicRequestPending=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
@@ -161,6 +161,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     fitStageZoom();
   }
   function resetAudioRuntime(){
+    referenceImportGeneration++;
     audioHydrationGeneration++;
     audioOperationGeneration++;
     audioImportGeneration++;
@@ -314,7 +315,89 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   function renderReferences(){const list=$("referenceList");list.innerHTML="";const refs=project.references||[];if(!refs.length){const empty=document.createElement("div");empty.className="reference-empty";empty.textContent="No reference guides yet. Import PNG, JPEG or WebP.";list.append(empty);}for(const ref of refs){const row=document.createElement("div");row.className="reference-row"+(ref.id===selectedReferenceId?" selected":"");const eye=document.createElement("button");eye.innerHTML=ref.visible===false?ICO_EYE_OFF:ICO_EYE_ON;eye.title=ref.visible===false?"Show reference":"Hide reference";eye.onclick=()=>{snapshot();ref.visible=ref.visible===false;if(!ref.visible)referenceImageCache.delete(ref.id);markDirty(false,false);renderReferences();renderStage();};const lock=document.createElement("button");lock.innerHTML=ref.locked?ICO_LOCK:ICO_UNLOCK;lock.title=ref.locked?"Unlock reference":"Lock reference";lock.onclick=()=>{snapshot();ref.locked=!ref.locked;markDirty(false,false);renderReferences();renderStage();};const name=document.createElement("button");name.className="reference-name";name.textContent=ref.name||"Reference image";name.title="Select guide · drag to move";name.onclick=()=>{selectedReferenceId=ref.id;setTool("reference");renderReferences();renderReferenceProperties();renderStage();};const del=document.createElement("button");del.innerHTML=ICO_DEL;del.title="Remove reference";del.onclick=()=>removeReference(ref.id);row.append(eye,lock,name,del);list.append(row);}renderReferenceProperties();}
   function fitReference(ref){const image=ensureReferenceImage(ref);if(!image||!image.naturalWidth){toast("Reference image is still loading");return;}const scale=Math.min(W*.82/image.naturalWidth,H*.82/image.naturalHeight);ref.width=Math.max(1,Math.round(image.naturalWidth*scale));ref.height=Math.max(1,Math.round(image.naturalHeight*scale));ref.x=Math.round((W-ref.width)/2);ref.y=Math.round((H-ref.height)/2);}
   function removeReference(id){const index=project.references.findIndex(ref=>ref.id===id);if(index<0)return;snapshot();const [removed]=project.references.splice(index,1);referenceImageCache.delete(id);if(selectedReferenceId===id)selectedReferenceId=null;markDirty(false,false);renderReferences();renderStage();pruneReferenceAssetStore();toast(`Reference removed: ${removed.name||"image"}`);}
-  async function importReferenceFile(file){if(!file)return;if(!["image/png","image/jpeg","image/webp"].includes(file.type)){toast("Choose a PNG, JPEG or WebP image");return;}if(file.size>8*1024*1024){toast("Reference image must be 8 MB or smaller");return;}if(project.references.length>=8){toast("Maximum of 8 reference images in this alpha version");return;}try{let bitmap;if(typeof createImageBitmap==="function")bitmap=await createImageBitmap(file);else{bitmap=await new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(file);image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Image could not be opened"));};image.src=url;});}const maxDimension=1600,scale=Math.min(1,maxDimension/bitmap.width,maxDimension/bitmap.height),width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Could not create image conversion canvas");ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);ctx.drawImage(bitmap,0,0,width,height);if(bitmap.close)bitmap.close();let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.82));if(!blob)throw new Error("Could not encode reference image");if(blob.size>650*1024)blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.65));if(!blob||blob.size>650*1024)throw new Error("Compressed reference is still too large; choose a smaller image");const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Could not read converted reference"));reader.readAsDataURL(blob);});const total=(project.references||[]).reduce((sum,ref)=>sum+(ref.dataUrl?.length||0),0)+dataUrl.length;const decodedPixels=(project.references||[]).reduce((sum,ref)=>sum+(ref.assetWidth||ref.width)*(ref.assetHeight||ref.height),0)+width*height;if(decodedPixels>8000000)throw new Error("Reference images exceed the 32 MiB decoded-pixel budget; remove an image or use a smaller one");if(total>1250000)throw new Error("Project reference-image storage limit reached. Remove an image or use a smaller one.");const ref={id:makeId("reference"),name:file.name.replace(/\.[^.]+$/,""),dataUrl,assetWidth:width,assetHeight:height,x:0,y:0,width,height,opacity:.35,visible:true,locked:false,flipX:false};const scaleToCanvas=Math.min(W*.82/width,H*.82/height);ref.width=Math.round(width*scaleToCanvas);ref.height=Math.round(height*scaleToCanvas);ref.x=Math.round((W-ref.width)/2);ref.y=Math.round((H-ref.height)/2);snapshot();referenceAssetStore.set(ref.id,dataUrl);project.references.push(ref);selectedReferenceId=ref.id;ensureReferenceImage(ref);markDirty(false,false);renderReferences();renderStage();pruneReferenceAssetStore();toast("Reference imported · use R to move it");}catch(err){toast(`Reference import failed: ${err.message}`);}}
+  async function importReferenceFile(file){
+    if(!file)return;
+    if(!["image/png","image/jpeg","image/webp"].includes(file.type)){toast("Choose a PNG, JPEG or WebP image");return;}
+    if(file.size>8*1024*1024){toast("Reference image must be 8 MB or smaller");return;}
+    if((project.references||[]).length>=8){toast("Maximum of 8 reference images in this alpha version");return;}
+
+    const targetProjectId=project.project_id;
+    const importGeneration=referenceImportGeneration;
+    const assertReferenceImportTarget=()=>{
+      if(importGeneration!==referenceImportGeneration||project?.project_id!==targetProjectId){
+        throw new Error("The active project changed while the reference image was being prepared. The image was not added.");
+      }
+    };
+    let bitmap=null;
+    try{
+      if(typeof createImageBitmap==="function"){
+        bitmap=await createImageBitmap(file);
+      }else{
+        bitmap=await new Promise((resolve,reject)=>{
+          const image=new Image(),url=URL.createObjectURL(file);
+          image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};
+          image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Image could not be opened"));};
+          image.src=url;
+        });
+      }
+      assertReferenceImportTarget();
+
+      const maxDimension=1600;
+      const scale=Math.min(1,maxDimension/bitmap.width,maxDimension/bitmap.height);
+      const width=Math.max(1,Math.round(bitmap.width*scale));
+      const height=Math.max(1,Math.round(bitmap.height*scale));
+      const canvas=document.createElement("canvas");
+      canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext("2d");
+      if(!ctx)throw new Error("Could not create image conversion canvas");
+      ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);
+      ctx.drawImage(bitmap,0,0,width,height);
+      if(bitmap.close){bitmap.close();bitmap=null;}
+
+      let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.82));
+      assertReferenceImportTarget();
+      if(!blob)throw new Error("Could not encode reference image");
+      if(blob.size>650*1024){
+        blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.65));
+        assertReferenceImportTarget();
+      }
+      if(!blob||blob.size>650*1024)throw new Error("Compressed reference is still too large; choose a smaller image");
+
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=()=>reject(new Error("Could not read converted reference"));
+        reader.readAsDataURL(blob);
+      });
+      assertReferenceImportTarget();
+
+      // Recheck limits at commit time: another import may have completed while
+      // this file was being decoded and compressed.
+      const references=project.references||[];
+      if(references.length>=8)throw new Error("Maximum of 8 reference images in this alpha version");
+      const total=references.reduce((sum,ref)=>sum+(ref.dataUrl?.length||0),0)+dataUrl.length;
+      const decodedPixels=references.reduce((sum,ref)=>sum+(ref.assetWidth||ref.width)*(ref.assetHeight||ref.height),0)+width*height;
+      if(decodedPixels>8000000)throw new Error("Reference images exceed the 32 MiB decoded-pixel budget; remove an image or use a smaller one");
+      if(total>1250000)throw new Error("Project reference-image storage limit reached. Remove an image or use a smaller one");
+
+      const ref={id:makeId("reference"),name:file.name.replace(/\.[^.]+$/,""),dataUrl,assetWidth:width,assetHeight:height,x:0,y:0,width,height,opacity:.35,visible:true,locked:false,flipX:false};
+      const scaleToCanvas=Math.min(W*.82/width,H*.82/height);
+      ref.width=Math.round(width*scaleToCanvas);ref.height=Math.round(height*scaleToCanvas);
+      ref.x=Math.round((W-ref.width)/2);ref.y=Math.round((H-ref.height)/2);
+      assertReferenceImportTarget();
+      snapshot();
+      referenceAssetStore.set(ref.id,dataUrl);
+      project.references.push(ref);
+      selectedReferenceId=ref.id;
+      ensureReferenceImage(ref);
+      markDirty(false,false);renderReferences();renderStage();pruneReferenceAssetStore();
+      toast("Reference imported · use R to move it");
+    }catch(err){
+      toast(`Reference import failed: ${err?.message||"image could not be processed"}`);
+    }finally{
+      if(bitmap?.close)bitmap.close();
+    }
+  }
   function setSelection(indices){const layer=layerNow();const count=layer?.strokes?.length||0;selectedStrokeIndices=[...new Set(indices)].filter(i=>Number.isInteger(i)&&i>=0&&i<count).sort((a,b)=>a-b);selectedStrokeIndex=selectedStrokeIndices.length?selectedStrokeIndices[selectedStrokeIndices.length-1]:-1;const hasSel=selectedStrokeIndices.length>0;if($("selectionInfo"))$("selectionInfo").textContent=hasSel?`${selectedStrokeIndices.length} stroke${selectedStrokeIndices.length===1?"":"s"} selected · transform in stage bar`:"No strokes selected · transform & edit in top canvas bar";if(typeof renderContextBar==="function")renderContextBar();if(typeof renderInspectorContext==="function")renderInspectorContext();}
   function layerNow(): StudioLayer | undefined {return project.frames[currentFrame].layers.find(l=>l.id===selectedLayerId) || project.frames[currentFrame].layers.find(l=>l.visible) || project.frames[currentFrame].layers[0];}
   function persistLocalDraft(){
