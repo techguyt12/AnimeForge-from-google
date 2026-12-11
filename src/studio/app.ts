@@ -3541,10 +3541,18 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   $("zoomOutBtn").onclick=()=>{autoFitZoom=false;updateZoom(zoom-15);};
   $("zoomInBtn").onclick=()=>{autoFitZoom=false;updateZoom(zoom+15);};
   $("zoomFitBtn").onclick=()=>{autoFitZoom=true;fitZoomToWindow();};
-  const stageAreaResizeObserver = typeof ResizeObserver !== "undefined"
+  // Observe layout-owned boxes, not the scrollable Stage viewport itself.
+  // Resizing the canvas inside an overflow:auto viewport can toggle its scrollbars
+  // and feed back into ResizeObserver indefinitely.
+  const stageLayoutResizeObserver = typeof ResizeObserver !== "undefined"
     ? new ResizeObserver(()=>{if(autoFitZoom)fitZoomToWindow();})
     : null;
-  if(stageAreaResizeObserver)stageAreaResizeObserver.observe($("stageArea"));
+  if(stageLayoutResizeObserver){
+    const centerLayout=$(".center");
+    const contextLayout=$("contextBar");
+    if(centerLayout)stageLayoutResizeObserver.observe(centerLayout);
+    if(contextLayout)stageLayoutResizeObserver.observe(contextLayout);
+  }
   window.addEventListener("resize",()=>{if(autoFitZoom)fitZoomToWindow();});
   requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   $("stageArea").addEventListener("wheel",e=>{
