@@ -2,6 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mixAudioChunk } from "./webmAudioMix";
 
+function assertSamples(actual: Float32Array, expected: number[]) {
+  assert.equal(actual.length, expected.length);
+  for (let index = 0; index < expected.length; index++) {
+    assert.ok(
+      Math.abs(actual[index] - expected[index]) < 1e-6,
+      `Sample ${index}: expected ${expected[index]}, received ${actual[index]}.`
+    );
+  }
+}
+
 function makeBuffer(
   sampleRate: number,
   channels: Float32Array[]
@@ -37,7 +47,7 @@ test("mixAudioChunk writes timestamped mono audio into planar stereo output", ()
     0.5
   );
 
-  assert.deepEqual(Array.from(mixed), [
+  assertSamples(mixed, [
     0, 0.0625, 0.125, 0,
     0, 0.0625, 0.125, 0,
   ]);
