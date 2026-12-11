@@ -155,7 +155,7 @@ test("Studio boots without page errors and exposes its primary workspace", async
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await expect(page.locator("#stageCanvas")).toBeVisible();
   await expect(page.locator("#projectName")).toBeVisible();
   await expect(page.locator("#saveProjectBtn")).toBeVisible();
@@ -175,7 +175,7 @@ test("Studio boots without page errors and exposes its primary workspace", async
 });
 
 test("sample project can be saved and imported without losing its frames", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
@@ -209,7 +209,7 @@ test("WebM export falls back to MediaRecorder when WebCodecs encoders are unavai
     Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
     Object.defineProperty(window, "AudioEncoder", { configurable: true, value: undefined });
   });
-  await page.goto("/");
+  await page.goto("/?autostart=1");
 
   const recorderSupported = await page.evaluate(() => {
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
@@ -235,7 +235,7 @@ test("WebM export falls back to MediaRecorder when WebCodecs encoders are unavai
 });
 
 test("MP4 export creates an MP4 container when H.264 WebCodecs is available", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
 
   const supported = await page.evaluate(async () => {
     if (typeof VideoEncoder === "undefined") return false;
@@ -325,7 +325,7 @@ test("local server allows same-origin collaboration and rejects a hostile origin
 });
 
 test("integrated timeline exposes every layer and keeps the advanced X-Sheet tracks", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
   await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
@@ -373,7 +373,7 @@ test("microphone stream is released when MediaRecorder setup fails", async ({ pa
     });
   });
 
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#toggleAudioStripBtn").click();
   await page.locator("#recordAudioBtn").click();
   await expect(page.locator("#toastMsg")).toContainText("simulated recorder setup failure", { timeout: 10_000 });
@@ -411,7 +411,7 @@ test("late microphone permission from a replaced project cannot reset a newer re
     });
   });
 
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#toggleAudioStripBtn").click();
   const recordButton = page.locator("#recordAudioBtn");
   await recordButton.click();
@@ -441,7 +441,7 @@ test("late microphone permission from a replaced project cannot reset a newer re
 test("audio import reports IndexedDB quota failure without replacing existing media", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#audioFileInput").setInputFiles({
     name: "kept.wav",
     mimeType: "audio/wav",
@@ -483,7 +483,7 @@ test("audio import reports IndexedDB quota failure without replacing existing me
 });
 
 test("an in-flight audio import stays attached to the track selected when import began", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#audioFileInput").setInputFiles({
     name: "first.wav",
     mimeType: "audio/wav",
@@ -516,7 +516,7 @@ test("an in-flight audio import stays attached to the track selected when import
 });
 
 test("an audio import finishing after a project switch is discarded", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await deferNextAudioDecode(page);
   await page.locator("#audioFileInput").setInputFiles({
     name: "stale.wav",
@@ -553,7 +553,7 @@ test("an audio import finishing after a project switch is discarded", async ({ p
 });
 
 test("audio media survives portable save and import in a fresh browser profile", async ({ page, browser }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#audioFileInput").setInputFiles({
     name: "tone.wav",
     mimeType: "audio/wav",
@@ -593,7 +593,7 @@ test("audio media survives portable save and import in a fresh browser profile",
 });
 
 test("Project Library reopens the audio asset linked from its stored project", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#audioFileInput").setInputFiles({
     name: "library-voice.wav",
     mimeType: "audio/wav",
@@ -617,7 +617,7 @@ test("Project Library reopens the audio asset linked from its stored project", a
 });
 
 test("legacy JSON audio tracks can be relinked instead of silently appearing available", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
   const legacyProject = await page.evaluate(() => {
@@ -656,7 +656,7 @@ test("legacy JSON audio tracks can be relinked instead of silently appearing ava
 
 
 test("undo and redo restore the correct audio asset after replacing a track", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#audioFileInput").setInputFiles({
     name: "original.wav",
     mimeType: "audio/wav",
@@ -683,7 +683,7 @@ test("undo and redo restore the correct audio asset after replacing a track", as
 
 test("project-wide audio memory budget rejects an import without replacing existing media", async ({ page }) => {
   await installFakeAudioMemoryDecoder(page);
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.evaluate(() => {
     const queue = (window as unknown as { __audioDecodedBytesQueue: number[] }).__audioDecodedBytesQueue;
     queue.push(80 * 1024 * 1024, 80 * 1024 * 1024);
@@ -730,7 +730,7 @@ test("project-wide audio memory budget rejects an import without replacing exist
 
 test("over-budget restored audio is clearly deferred and can be prioritized without relinking", async ({ page }, testInfo) => {
   await installFakeAudioMemoryDecoder(page);
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   const project = await page.evaluate(async () => {
     const assetIds = ["memory-audio-one", "memory-audio-two"];
     const records: Array<{ assetId: string; name: string; mimeType: string; size: number; sha256: string; createdAt: string; updatedAt: string; blob: Blob }> = [];
@@ -815,7 +815,7 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
     };
   });
 
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
   await page.locator("#toggleAudioStripBtn").click();
@@ -909,7 +909,7 @@ test("multi-track timing, mute and volume settings round-trip and loop playback 
 
 
 test("AAC-capable browsers export and decode multi-track MP4 audio", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   const codecSupport = await page.evaluate(async () => {
     if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
     let videoSupported = false;
@@ -1038,7 +1038,7 @@ test("AAC-capable browsers export and decode multi-track MP4 audio", async ({ pa
 
 
 test("long WebM export keeps its audio timeline aligned with the video timeline", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   const codecSupport = await supportsTimestampedWebM(page);
   test.skip(
     !codecSupport,
@@ -1140,7 +1140,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   // has its own bounded timeout and diagnostic output.
   test.setTimeout(20 * 60 * 1000);
 
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   const codecSupport = await supportsTimestampedWebM(page);
   test.skip(
     !codecSupport,
@@ -1324,7 +1324,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
 });
 
 test("WebM export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?autostart=1");
   const codecSupport = await supportsTimestampedWebM(page);
   test.skip(
     !codecSupport,
