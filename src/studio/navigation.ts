@@ -1,3 +1,4 @@
+import type { StudioProjectDocument } from "./domain/project";
 import { listLibraryProjects, loadLibraryProject } from "./storage";
 import {
   STORY_SCENE_STARTERS,
@@ -5,14 +6,10 @@ import {
   formatProjectSummary,
 } from "./uiHelpers";
 
-export interface StudioNavigationProject {
-  project_id: string;
-  name: string;
-  updated_at?: string;
-  fps: number;
-  canvas: { width: number; height: number };
-  frames: unknown[];
-}
+export type StudioNavigationProject = Pick<
+  StudioProjectDocument,
+  "project_id" | "name" | "updated_at" | "fps" | "canvas" | "frames"
+>;
 
 export interface StudioNavigationBridge {
   getProject: () => StudioNavigationProject;
