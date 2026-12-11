@@ -1824,7 +1824,6 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       if($(id))$(id).disabled=!hasAudioTrack;
     }
     const trackMuted=Boolean(curTrack?.muted||audioMuted);
-    if($("audioMuteBtn"))$("audioMuteBtn").textContent=trackMuted?"Unmute":"Mute";
     if($("stripMuteBtn")){$("stripMuteBtn").textContent=trackMuted?"Unmute":"Mute";$("stripMuteBtn").classList.toggle("toggle-on",trackMuted);}
     const drawTarget=(canvas,isStrip)=>{
       if(!canvas)return;
@@ -2698,8 +2697,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       bar.append(bImp,bFit);
     }else{
       const hint=document.createElement("span");hint.style.color="var(--muted)";hint.textContent=activeTool==="eyedropper"?"Click canvas to pick colour · Shift-click for shape fill":"Drag stage to pan · Wheel+Ctrl to zoom";
-      const bFlip=document.createElement("button");bFlip.type="button";bFlip.textContent=viewFlipped?"Flip: ON":"Flip View (F)";if(viewFlipped)bFlip.classList.add("toggle-on");bFlip.onclick=toggleViewFlip;
-      bar.append(hint,bFlip);
+      bar.append(hint);
     }
     if(focusMode){
       const bExit=document.createElement("button");bExit.type="button";bExit.className="primary";bExit.textContent="Exit Focus (Tab)";bExit.onclick=()=>toggleFocusMode(false);
@@ -3232,8 +3230,6 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     }catch(_){}
   }
   if($("toggleAudioStripBtn"))$("toggleAudioStripBtn").onclick=()=>toggleAudioStrip();
-  if($("openAudioStripBtn"))$("openAudioStripBtn").onclick=()=>toggleAudioStrip(true);
-  if($("importAudioBtn"))$("importAudioBtn").onclick=()=>$("audioFileInput").click();
   if($("stripImportAudioBtn"))$("stripImportAudioBtn").onclick=()=>$("audioFileInput").click();
   if($("audioFileInput"))$("audioFileInput").onchange=async e=>{
     const file=e.target.files?.[0];if(!file)return;
@@ -3369,7 +3365,6 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       audioMuted=!audioMuted;drawAudioWaveform();
     }
   };
-  if($("audioMuteBtn"))$("audioMuteBtn").onclick=toggleMuteActiveTrack;
   if($("stripMuteBtn"))$("stripMuteBtn").onclick=toggleMuteActiveTrack;
   if($("audioOffsetInput"))$("audioOffsetInput").onchange=()=>{
     const tr=activeTrack();if(!tr)return;
@@ -3447,7 +3442,6 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     });
     markDirty(true);renderAll();toast("Applied automatic lip-sync visemes");
   };
-  if($("autoLipSyncBtn"))$("autoLipSyncBtn").onclick=runAutoLipSync;
   if($("stripLipSyncBtn"))$("stripLipSyncBtn").onclick=runAutoLipSync;
   function bindLayerFxSlider(id,outId,key,unit){
     if(!$(id))return;
