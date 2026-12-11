@@ -1153,7 +1153,8 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
         videoDuration,
         audioDuration: audio.duration,
         startRms: rms(2, 3),
-        middleRms: rms(300, 301),
+        middleRms: rms(120, 121),
+        afterClipRms: rms(400, 401),
         endRms: rms(237, 238),
       };
     } finally {
@@ -1168,6 +1169,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   expect(timing.startRms).toBeGreaterThan(0.015);
   expect(timing.middleRms).toBeGreaterThan(0.015);
   expect(timing.endRms).toBeGreaterThan(0.015);
+  expect(timing.afterClipRms).toBeLessThan(0.008);
 });
 
 test("WebM export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
