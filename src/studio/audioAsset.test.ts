@@ -44,8 +44,8 @@ test("audio asset parser rejects invalid IDs and names", () => {
 
   assert.equal(parseAudioAssetRecord({ ...asset, assetId: "../audio" }), null);
   assert.equal(parseAudioAssetRecord({ ...asset, assetId: "x".repeat(81) }), null);
-  assert.equal(parseAudioAssetRecord({ ...asset, name: "" }), null);
-  assert.equal(parseAudioAssetRecord({ ...asset, name: "   " }), null);
+  assert.equal(parseAudioAssetRecord({ ...asset, name: "" })?.name, "audio");
+  assert.equal(parseAudioAssetRecord({ ...asset, name: "   " })?.name, "audio");
   assert.equal(parseAudioAssetRecord({ ...asset, name: "x".repeat(181) }), null);
 });
 
@@ -78,6 +78,15 @@ test("audio asset parser rejects malformed MIME types and checksums", () => {
 
   assert.equal(parseAudioAssetRecord({ ...asset, mimeType: "" }), null);
   assert.equal(parseAudioAssetRecord({ ...asset, mimeType: "not-a-mime-type" }), null);
+  assert.equal(parseAudioAssetRecord({ ...asset, mimeType: "audio/webm;codecs" }), null);
+  assert.equal(
+    parseAudioAssetRecord({ ...asset, mimeType: "audio/webm;codecs=opus" })?.mimeType,
+    "audio/webm;codecs=opus"
+  );
+  assert.equal(
+    parseAudioAssetRecord({ ...asset, mimeType: "video/webm; codecs=vp9,opus" })?.mimeType,
+    "video/webm; codecs=vp9,opus"
+  );
   assert.equal(parseAudioAssetRecord({ ...asset, sha256: "abc123" }), null);
 });
 
