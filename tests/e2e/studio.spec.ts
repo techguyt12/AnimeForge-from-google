@@ -574,19 +574,24 @@ test("Opening Audio controls does not move or resize the canvas and timeline", a
         stage: rect("#stageArea"),
         canvas: rect("#canvasWrap"),
         timeline: rect(".timeline"),
+        timelineHead: rect(".timeline-head"),
+        audioButton: rect("#toggleAudioStripBtn"),
         frames: rect("#framesStrip"),
       };
     });
 
     const before = await geometry();
     const audioButton = page.locator("#toggleAudioStripBtn");
+    expect(before.audioButton.y).toBeGreaterThanOrEqual(before.timelineHead.y - 1);
+    expect(before.audioButton.bottom).toBeLessThanOrEqual(before.timelineHead.bottom + 1);
+    expect(before.timelineHead.bottom).toBeLessThanOrEqual(before.frames.y + 1);
     await audioButton.click();
 
     await expect(page.locator("#audioTrackStrip")).toBeVisible();
     await expect(audioButton).toHaveAttribute("aria-expanded", "true");
     const after = await geometry();
 
-    for (const key of ["stage", "canvas", "timeline", "frames"] as const) {
+    for (const key of ["stage", "canvas", "timeline", "timelineHead", "frames"] as const) {
       expect(after[key].x).toBeCloseTo(before[key].x, 0);
       expect(after[key].y).toBeCloseTo(before[key].y, 0);
       expect(after[key].width).toBeCloseTo(before[key].width, 0);
