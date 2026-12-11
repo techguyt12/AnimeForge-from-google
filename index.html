@@ -686,6 +686,7 @@ import {
 } from "/src/studio/logic.ts";
 import { encodeAnimatedGif } from "/src/studio/gifEncoder.ts";
 import { exportProjectMp4 } from "/src/studio/mp4Exporter.ts";
+import { exportProjectWebM } from "/src/studio/webmExporter.ts";
 import { drawRigPose, hitTestRigHandle } from "/src/studio/rigRenderer.ts";
 import { createStudioModals } from "/src/studio/modals.ts";
 import { createStoredZip, readStoredZip } from "/src/studio/projectPackage.ts";
@@ -4002,6 +4003,67 @@ import {
   $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
   $("newProjectBtn").onclick=async()=>{if(dirty&&!await confirmDialog("Start a new project?","Unsaved edits stay in this browser. Save a project file if you want a permanent copy.","Continue"))return;modals.openNewProjectWizard();};
   async function exportWebM(){
+    if(playing)stopPlayback();
+    const btn=$("exportVideoBtn");
+    const originalHtml=btn.innerHTML;
+    btn.disabled=true;
+    btn.textContent="Preparing WebM…";
+    try{
+      const tracksToMix=project.audioTracks?.length
+        ?project.audioTracks
+        :(project.audio?[project.audio]:[]);
+      const audioInputs=tracksToMix
+        .filter(track=>track.assetId&&audioBuffers.has(track.assetId))
+        .map((track,index)=>{
+          const buffer=audioBuffers.get(track.assetId);
+          return {
+            id:String(track.id||("legacy-audio-"+index)),
+            buffer,
+            offsetFrames:Number.isFinite(track.offsetFrames)?track.offsetFrames:0,
+            trimStartSec:Number.isFinite(track.trimStartSec)?track.trimStartSec:0,
+            trimEndSec:Number.isFinite(track.trimEndSec)
+              ?track.trimEndSec
+              :(Number.isFinite(track.durationSec)?track.durationSec:buffer.duration),
+            volume:Number.isFinite(track.volume)?track.volume:1,
+            muted:Boolean(track.muted)
+          };
+        });
+      const masterVolume=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+      const result=await exportProjectWebM({
+        width:W,
+        height:H,
+        fps:project.fps,
+        frames:project.frames,
+        renderFrame:(frameIndex,context)=>{
+          drawFrameInto(context,frameIndex,1,true,true,false,true);
+        },
+        audioInputs,
+        masterVolume,
+        audioMuted,
+        onProgress:(label)=>{
+          btn.textContent=label;
+        }
+      });
+      downloadBlob(result.blob,fileSafeName(project.name)+".webm");
+      toast(result.hasAudio
+        ?`Movie exported with ${result.codecLabel} video and Opus audio`
+        :`Video export finished (${result.codecLabel})`);
+    }catch(err){
+      if(err?.message==="WEBCODECS_UNAVAILABLE"){
+        btn.disabled=false;
+        btn.innerHTML=originalHtml;
+        toast("Timestamped WebM encoding is unavailable; using the browser recorder fallback.");
+        await exportWebMWithMediaRecorder();
+        return;
+      }
+      toast("WebM export stopped: "+(err?.message||"encoding failed"));
+    }finally{
+      btn.disabled=false;
+      btn.innerHTML=originalHtml;
+    }
+  }
+
+  async function exportWebMWithMediaRecorder(){
     if(!window.MediaRecorder||!stage.captureStream){
       toast("WebM export is not supported in this browser");
       return;
