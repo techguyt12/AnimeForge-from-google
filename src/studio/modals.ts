@@ -918,7 +918,13 @@ export function createStudioModals(bridge: StudioModalBridge) {
   settingsDialog.body.append(sSearch, sTabsRow, sContent);
 
   return {
-    openAiDirector: () => aiDialog.open(),
+    openAiDirector: (initialPrompt?: string) => {
+      if (typeof initialPrompt === "string" && initialPrompt.trim()) {
+        aiPromptInput.value = initialPrompt.trim();
+      }
+      aiDialog.open();
+      if (initialPrompt?.trim()) aiPromptInput.focus();
+    },
     openNewProjectWizard: () => {
       wizNameInput.value = "Untitled animation";
       newProjDialog.open();
