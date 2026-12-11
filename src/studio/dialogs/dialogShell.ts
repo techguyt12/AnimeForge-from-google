@@ -69,6 +69,7 @@ export interface StudioModalBridge {
   applyDirectorPlan: (plan: DirectorPlan, mode?: "replace" | "append") => void;
   createProjectWithSettings: (settings: NewProjectSettings) => void;
   loadProjectFromData: (data: unknown) => void;
+  confirmReplaceProject?: (action?: string) => Promise<boolean>;
   runStudioScript: (code: string) => string;
   getCollabState: () => {
     connected: boolean;
