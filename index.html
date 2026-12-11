@@ -689,6 +689,7 @@ import { exportProjectMp4 } from "/src/studio/mp4Exporter.ts";
 import { exportProjectWebM } from "/src/studio/webmExporter.ts";
 import { drawRigPose, hitTestRigHandle } from "/src/studio/rigRenderer.ts";
 import { createStudioModals } from "/src/studio/modals.ts";
+import { createStudioNavigation } from "/src/studio/navigation.ts";
 import { createStoredZip, readStoredZip } from "/src/studio/projectPackage.ts";
 import {
   createAudioAsset,
@@ -703,8 +704,10 @@ import {
   MAX_PROJECT_PACKAGE_BYTES,
 } from "/src/studio/storage.ts";
 (() => {
+  document.body.classList.add("af-nav-pending");
   "use strict";
   let W = CANVAS_WIDTH, H = CANVAS_HEIGHT;
+  let appNavigation = null;
   const $ = (id) => document.getElementById(id);
   const stage = $("stageCanvas"), stageCtx = stage.getContext("2d");
   let project, currentFrame=0, selectedFrameIndices=new Set([0]), lastSelectedFrame=0, selectedLayerId="layer-1", activeTool="pencil", onion=false, gridMode=0, symmetryMode=0, loopPlayback=true, activeInspectorTab="draw", playing=false, playHandle=0, lastTick=0, zoom=100;
@@ -4000,7 +4003,7 @@ import {
   }
   $("projectName").oninput=()=>markDirty();
   $("saveProjectBtn").onclick=()=>{void saveProject();};$("openProjectBtn").onclick=()=>$("openProjectInput").click();
-  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
+  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);appNavigation?.showStudio();}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
   $("newProjectBtn").onclick=async()=>{if(dirty&&!await confirmDialog("Start a new project?","Unsaved edits stay in this browser. Save a project file if you want a permanent copy.","Continue"))return;modals.openNewProjectWizard();};
   async function exportWebM(){
     if(playing)stopPlayback();
@@ -4340,7 +4343,7 @@ import {
     if(dirty&&!await confirmDialog("Open the sample animation?","Your current project has unsaved edits. Save a project file first if you want to keep them.","Open sample"))return;
     dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
     try{localStorage.removeItem(RECOVERY_KEY);localStorage.removeItem(RECOVERY_STATUS_KEY);}catch(_){}
-    autosaveWarningShown=false;$("projectName").value=project.name;$("canvasBackground").value=project.canvas.background;$("fpsSelect").value=String(project.fps);$("saveStatus").textContent="Sample ready";$("saveStatus").classList.remove("unsaved");renderAll();toast("Editable sample ready · press Play");
+    autosaveWarningShown=false;$("projectName").value=project.name;$("canvasBackground").value=project.canvas.background;$("fpsSelect").value=String(project.fps);$("saveStatus").textContent="Sample ready";$("saveStatus").classList.remove("unsaved");renderAll();toast("Editable sample ready · press Play");appNavigation?.showStudio();
   };
   const buildStoredZip=createStoredZip;
 
@@ -4636,12 +4639,14 @@ import {
       markDirty(true);
       renderAll();
       toast(`AI Director ${mode === "append" ? "appended" : "staged"} ${nextFrames.length} editable frames`);
+      appNavigation?.showStudio();
     },
     loadProjectFromData: (data) => {
       try {
         dismissQuickstart();
         loadNormalizedProject(data);
         toast(`Opened "${project.name}" from Library`);
+        appNavigation?.showStudio();
       } catch (err) {
         toast("Could not load library project: " + err.message);
       }
@@ -4698,6 +4703,7 @@ import {
       $("saveStatus").classList.remove("unsaved");
       renderAll();
       toast(`New ${settings.width}×${settings.height} scene ready`);
+      appNavigation?.showStudio();
     },
     toast,
   });
@@ -4707,6 +4713,31 @@ import {
   if($("collabBtn"))$("collabBtn").onclick=()=>modals.openCollab();
   if($("scriptBtn"))$("scriptBtn").onclick=()=>modals.openScriptConsole();
   if($("settingsHubMenuBtn"))$("settingsHubMenuBtn").onclick=()=>modals.openSettingsHub();
+
+  appNavigation = createStudioNavigation({
+    getProject: () => project,
+    openNewProjectWizard: () => $("newProjectBtn").click(),
+    openSampleProject: () => $("sampleProjectBtn").click(),
+    openProjectFile: () => $("openProjectInput").click(),
+    openProjectLibrary: () => { void modals.openLibrary(); },
+    openAiDirector: (initialPrompt) => modals.openAiDirector(initialPrompt),
+    confirmReplaceProject: async () => !dirty || await confirmDialog(
+      "Open a saved project?",
+      "Your current project has unsaved edits. Save a project file first if you want to keep them.",
+      "Open project"
+    ),
+    loadProjectFromData: (data) => {
+      loadNormalizedProject(data);
+      toast(`Opened "${project.name}" from your Project Library`);
+    },
+    toast,
+  });
+
+  if (new URLSearchParams(location.search).get("autostart") === "1") {
+    appNavigation.showStudio();
+  } else {
+    appNavigation.showHome();
+  }
 
   let screeningPlaying=false, screeningTimer=0, screeningFrame=0, screeningSpeed=1;
   function openScreeningPlayer(){
