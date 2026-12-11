@@ -4580,6 +4580,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   if($("collabBtn"))$("collabBtn").onclick=()=>modals.openCollab();
   if($("scriptBtn"))$("scriptBtn").onclick=()=>modals.openScriptConsole();
   if($("settingsHubMenuBtn"))$("settingsHubMenuBtn").onclick=()=>modals.openSettingsHub();
+  if($("screeningMenuBtn"))$("screeningMenuBtn").onclick=()=> $("screeningBtn")?.click();
+  if($("settingsMenuBtn"))$("settingsMenuBtn").onclick=()=> $("settingsHubMenuBtn")?.click();
 
   appNavigation = createStudioNavigation({
     getProject: () => project,
