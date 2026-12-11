@@ -930,7 +930,7 @@ test("AAC-capable browsers export and decode multi-track MP4 audio", async ({ pa
   const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
   await page.locator("#exportMp4Btn").click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.mp4$/);
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
   const filePath = await download.path();
   expect(filePath).not.toBeNull();
   const bytes = await readFile(filePath!);
@@ -1006,7 +1006,7 @@ test("long WebM export keeps its audio timeline aligned with the video timeline"
   const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
   await page.locator("#exportVideoBtn").click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  expect(download.suggestedFilename()).toMatch(/\.webm$/);
   const filePath = await download.path();
   expect(filePath).not.toBeNull();
   const bytes = await readFile(filePath!);
