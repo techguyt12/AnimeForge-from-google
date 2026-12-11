@@ -4144,7 +4144,10 @@ import {
           try{
             if(typeof audioCtx.getOutputTimestamp==="function"){
               const candidate=audioCtx.getOutputTimestamp();
-              if(Number.isFinite(candidate?.contextTime)&&Number.isFinite(candidate?.performanceTime)){
+              if(
+                Number.isFinite(candidate?.contextTime)&&candidate.contextTime>0&&
+                Number.isFinite(candidate?.performanceTime)&&candidate.performanceTime>0
+              ){
                 timestamp=candidate;
               }
             }
