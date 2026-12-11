@@ -4124,9 +4124,9 @@ import {
         }
       }
 
-      // Give the recorder enough time to capture the final frame.
-      requestFrame();
-      await sleep(Math.max(frameMs,100)*2);
+      // The loop's final frame has already been requested and held until
+      // the exact project end. Do not append extra frames here: that would
+      // extend video beyond the audio timeline and create measurable drift.
       if(recorder.state!=="inactive")recorder.stop();
       await stopped;
     }catch(e){
