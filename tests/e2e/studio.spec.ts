@@ -1121,7 +1121,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   const downloadPromise = page.waitForEvent("download", { timeout: 13 * 60 * 1000 });
   await page.locator("#exportVideoBtn").click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  expect(download.suggestedFilename()).toMatch(/\.webm$/);
 
   // Keep the actual export as a test artifact even if later browser analysis fails.
   const filePath = test.info().outputPath("ten-minute-sync-acceptance.webm");
