@@ -2481,7 +2481,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     if($("toggleTimelineCollapseBtn")){$("toggleTimelineCollapseBtn").textContent=timelineCollapsed?"▲ Timeline":"▼ Timeline";$("toggleTimelineCollapseBtn").classList.toggle("toggle-on",timelineCollapsed);}
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
-  function closeAllPopovers()
+  function closeAllPopovers(){
     document.querySelectorAll(".menu-popover.open").forEach(p=>p.classList.remove("open"));
     document.querySelectorAll(".menu-btn.open").forEach(b=>{b.classList.remove("open");b.setAttribute("aria-expanded","false");});
     if($("onionPopover"))$("onionPopover").classList.remove("open");
