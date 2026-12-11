@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "bun test ./src/studio/logic.test.ts ./src/studio/projectPackage.test.ts",
+    "test": "bun test ./src/studio/logic.test.ts ./src/studio/projectPackage.test.ts ./src/studio/webmAudioMix.test.ts",
     "test:e2e": "playwright test",
     "check": "bun run lint && bun run test && bun run build"
   },
