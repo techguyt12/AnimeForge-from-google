@@ -4019,6 +4019,7 @@ import {
     }
 
     let canvasStream=null,mixedStream=null,recorder=null;
+    let audioTimelineOscillator=null;
     const audioNodesToStop=[];
     const audioSourcesToSchedule=[];
     const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
@@ -4038,6 +4039,15 @@ import {
         if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
         if(audioCtx.state==="suspended")await audioCtx.resume();
         const dest=audioCtx.createMediaStreamDestination();
+        // Keep the encoded audio track alive for the full project duration.
+        // Without a silent source, MediaRecorder ends the audio stream as soon
+        // as the last audible clip ends, even when the video continues.
+        const timelineSilenceGain=audioCtx.createGain();
+        timelineSilenceGain.gain.value=0;
+        audioTimelineOscillator=audioCtx.createOscillator();
+        audioTimelineOscillator.connect(timelineSilenceGain);
+        timelineSilenceGain.connect(dest);
+        audioNodesToStop.push(audioTimelineOscillator);
         for(const entry of audioSchedule){
           const audioTrack=audioTrackById.get(entry.trackId);
           const buf=audioTrack?.assetId?audioBuffers.get(audioTrack.assetId)||null:null;
@@ -4093,6 +4103,10 @@ import {
       // Start the audio clock only after MediaRecorder has entered its recording
       // state, preventing the first scheduled samples from being lost as pre-roll.
       const audioStartTime=audioCtx?.currentTime??0;
+      if(audioTimelineOscillator){
+        audioTimelineOscillator.start(audioStartTime);
+        audioTimelineOscillator.stop(audioStartTime+totalExportSec);
+      }
       for(const item of audioSourcesToSchedule){
         item.source.start(audioStartTime+item.entry.timelineStartSec,item.entry.bufferStartSec,item.entry.durationSec);
       }
