@@ -59,8 +59,6 @@ function project(name: string): StudioProjectDocument {
   };
 }
 
-const emptyHistory: ProjectHistorySnapshot[] = [];
-
 test("history snapshot omits reference bytes but preserves metadata and project data", () => {
   const snapshot = createProjectHistorySnapshot(project("Snapshot"));
   const parsed = JSON.parse(snapshot);
