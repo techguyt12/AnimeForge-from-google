@@ -425,6 +425,7 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
 @media(max-width:380px){
   .topbar{padding-left:4px;padding-right:4px;gap:2px}
   #afStudioHomeBtn{padding:4px 5px!important;font-size:9px!important;min-height:32px;max-width:46px}
+  #toggleTopbarBtn{padding:4px 4px!important;font-size:9px!important;min-height:32px;flex:0 0 auto}
   .project-title{min-width:30px;flex:0 1 54px;max-width:54px}
   .project-title input{padding:2px 3px;font-size:9px}
   .top-menus{gap:2px}
