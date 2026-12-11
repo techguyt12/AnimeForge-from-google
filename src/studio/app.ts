@@ -1,4 +1,4 @@
-// @ts-nocheck — Legacy extracted Studio script; domain, storage, dialog, and workspace modules are strictly typechecked.
+// @ts-nocheck — Legacy Studio controller remains temporarily unchecked; reusable modules are checked by the project TypeScript build.
 import {
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
@@ -44,7 +44,13 @@ import { drawRigPose, hitTestRigHandle } from "./rigRenderer.ts";
 import { createStudioModals } from "./modals.ts";
 import { createStudioNavigation } from "./navigation.ts";
 import { createStoredZip, readStoredZip } from "./projectPackage.ts";
-import { hsvToHex, hexToHsv, resolveRadialSelection } from "./uiHelpers.ts";
+import {
+  hsvToHex,
+  hexToHsv,
+  hexToRgba,
+  rgbToHex,
+  resolveRadialSelection,
+} from "./uiHelpers.ts";
 import {
   WORKSPACE_PRESETS,
   WORKSPACE_STORAGE_KEY,
@@ -593,7 +599,6 @@ import {
   function selectionBounds(layer,indices){if(!layer||!indices.length)return null;const boxes=indices.map(i=>strokeBounds(layer.strokes[i])).filter(Boolean);if(!boxes.length)return null;const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y)),right=Math.max(...boxes.map(b=>b.x+b.w)),bottom=Math.max(...boxes.map(b=>b.y+b.h));return{x,y,w:right-x,h:bottom-y};}
   function pointInPolygon(point,polygon){let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];const cross=((a.y>point.y)!==(b.y>point.y))&&(point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y+1e-9)+a.x);if(cross)inside=!inside;}return inside;}
   function strokeInsideLasso(stroke,polygon){const pts=stroke.points||[];if(pts.some(p=>pointInPolygon(p,polygon)))return true;const b=strokeBounds(stroke);return b?pointInPolygon({x:b.x+b.w/2,y:b.y+b.h/2},polygon):false;}
-  function rgbToHex(r,g,b){return "#"+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,"0")).join("");}
   function recordSwatch(hex){
     if(typeof hex!=="string"||!/^#[0-9a-f]{6}$/i.test(hex))return;
     const norm=hex.toLowerCase();
@@ -1775,7 +1780,6 @@ import {
     }
     return{x:clampedX,y:clampedY,pressure};
   }
-  function hexToRgba(hex){const h=(hex||"#202832").replace("#","");return[parseInt(h.slice(0,2),16)||0,parseInt(h.slice(2,4),16)||0,parseInt(h.slice(4,6),16)||0,255];}
   function distanceToSegment(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)return Math.hypot(p.x-a.x,p.y-a.y);const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len));return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));}
   function hitStroke(stroke,p){const pts=stroke.points||[];if(!pts.length)return false;const tolerance=Math.max(8,(stroke.size||5)*1.6);if(stroke.tool==="rectangle"||stroke.tool==="ellipse"||stroke.tool==="fill"||stroke.tool==="text"){const b=strokeBounds(stroke);return b?p.x>=b.x-tolerance&&p.x<=b.x+b.w+tolerance&&p.y>=b.y-tolerance&&p.y<=b.y+b.h+tolerance:false;}if(pts.length===1)return Math.hypot(p.x-pts[0].x,p.y-pts[0].y)<=tolerance;if(pts.some((q,i)=>i>0&&distanceToSegment(p,pts[i-1],q)<=tolerance))return true;return false;}
   function findStrokeAt(layer,p){if(!layer)return-1;for(let i=layer.strokes.length-1;i>=0;i--)if(hitStroke(layer.strokes[i],p))return i;return-1;}
