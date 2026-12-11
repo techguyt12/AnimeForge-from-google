@@ -16,6 +16,10 @@
 <link rel="stylesheet" href="/src/styles/modals.css">
 </head>
 <body>
+<div id="topbarRestoreBar" class="topbar-restore-bar" aria-label="Top bar collapsed">
+  <span>AnimeForge Studio</span>
+  <button id="restoreTopbarBtn" type="button" class="primary" title="Restore Top Bar (Ctrl/⌘ + Shift + M)">▼ Show Top Bar</button>
+</div>
 <div class="app">
   <header class="topbar">
     <div class="brand" aria-label="AnimeForge 2D Animation Studio"><img class="brand-logo" src="/animeforge-mark.svg" alt=""><div class="brand-copy"><span class="brand-wordmark"><span>Anime</span><span>Forge</span></span><small>2D Animation Studio</small></div></div>
@@ -50,6 +54,7 @@
         </div>
       </div>
       <button id="aiDirectorBtn" type="button" class="ai-chip" title="Generate storyboard, camera, and IK rig keyframes with AI Director">✦ AI</button>
+      <button id="toggleTopbarBtn" type="button" class="quiet menu-btn" title="Collapse or expand top header bar (Ctrl/⌘ + Shift + M)">▲ Top Bar</button>
       <button id="saveProjectBtn" class="primary">Save</button>
       <div class="menu-wrap">
         <button id="exportMenuBtn" type="button" class="menu-btn" aria-haspopup="menu" aria-expanded="false">Export ▾</button>
@@ -87,13 +92,17 @@
       <div class="tool-sep"></div>
       <button id="undoBtn" class="tool" title="Undo · Ctrl+Z" aria-label="Undo (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="tip">Undo · Ctrl+Z</span></button>
       <button id="redoBtn" class="tool" title="Redo · Ctrl+Y" aria-label="Redo (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span class="tip">Redo · Ctrl+Y</span></button>
-      <div class="tool-bottom" style="writing-mode:vertical-rl;letter-spacing:1.4px">STUDIO</div>
     </aside>
     <section class="center">
       <div class="stagebar">
         <span class="label">Stage</span><span id="canvasInfo" class="stage-meta">960 × 540 · 12 FPS</span>
         <div class="stagebar-spacer"></div>
         <button id="toggleXSheetBtn" type="button" title="Toggle multi-track X-Sheet dope grid">X-Sheet</button>
+        <div class="onion-split">
+          <button id="onionBtn" title="Toggle onion skin (O · right-click to configure)"><svg class="ico" viewBox="0 0 24 24"><circle cx="10" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Onion: off</button>
+          <button id="onionConfigBtn" type="button" class="quiet" title="Onion skin depth & opacity settings" aria-label="Onion skin settings">▾</button>
+        </div>
+        <button id="focusModeBtn" type="button" title="Canvas-Only Focus Mode (Tab)">Focus</button>
         <button id="stageViewBtn" type="button" class="stage-view-trigger" aria-expanded="false">View ▾</button>
         <div id="stageViewGroup" class="stage-view-group">
           <button id="cameraPreviewBtn" type="button" class="toggle-on" title="Preview 2.5D camera pan/zoom/rotation on stage">Cam: on</button>
@@ -101,9 +110,6 @@
           <button id="flipViewBtn" type="button" title="Mirror canvas view horizontally without editing strokes (F)">Flip</button>
           <button id="symmetryBtn" title="Mirror strokes symmetrically (Off / Vertical / Horizontal)"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="m8 7-4 5 4 5Z"/><path d="m16 7 4 5-4 5Z"/></svg>Sym: off</button>
           <button id="gridBtn" title="Cycle guide grid (Off / Thirds / 48px / Safe Frame)"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Grid: off</button>
-          <button id="onionBtn" title="Toggle onion skin (click arrow or right-click to configure)"><svg class="ico" viewBox="0 0 24 24"><circle cx="10" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Onion: off</button>
-          <button id="onionConfigBtn" type="button" class="quiet" title="Onion skin depth & opacity settings" aria-label="Onion skin settings">▾</button>
-          <button id="focusModeBtn" type="button" title="Toggle full-screen focus canvas (Tab)">Focus</button>
           <button id="pureWhiteBtn" type="button" title="Toggle Pure White Canvas mode">Pure White</button>
           <button id="screeningBtn" type="button" title="Launch Screening Player">Screening</button>
           <button id="shortcutsBtn" type="button" class="quiet" title="Keyboard shortcuts & gestures (?)" aria-label="Shortcuts">?</button>
@@ -133,7 +139,14 @@
             </div>
           </div>
         </div>
-        <div class="stage-hint">B Brush · W Wand · U Ruler · T Text · Shift+Alt+Drag Rotate · F Flip · Tab Focus</div>
+        <div id="focusHud" class="focus-hud" aria-label="Focus mode controls">
+          <button id="focusPrevBtn" type="button" title="Previous frame (←)" aria-label="Previous frame">‹</button>
+          <span id="focusFrameBadge" class="focus-hud-meta">1 / 1</span>
+          <button id="focusNextBtn" type="button" title="Next frame (→)" aria-label="Next frame">›</button>
+          <button id="focusPlayBtn" type="button" title="Play / Pause (Space)">▶ Play</button>
+          <button id="focusOnionBtn" type="button" title="Toggle Onion Skin (O)">Onion</button>
+          <button id="focusExitBtn" type="button" class="primary" title="Exit Focus Mode (Tab)">Exit Focus</button>
+        </div>
         <div id="quickstartCard" class="quickstart-card hidden" role="region" aria-label="Quick start">
           <div class="quickstart-head">
             <h3>Start a New Scene</h3>
@@ -320,6 +333,7 @@
       <button id="loopResetBtn" type="button" class="quiet hidden" title="Clear loop range">All</button>
       <button id="toggleAudioStripBtn" type="button" title="Toggle Timeline Audio Track, Mic Recorder & Trimmer">♪ Audio</button>
       <button id="toggleTimelineSizeBtn" type="button" class="quiet" title="Compact or expand timeline height">Compact</button>
+      <button id="toggleTimelineCollapseBtn" type="button" class="quiet" title="Collapse or expand timeline height">▼ Timeline</button>
       <div class="spacer"></div>
       <button id="addFrameBtn">＋ Frame</button><button id="duplicateFrameBtn">Duplicate</button><button id="clearFrameBtn" title="Clear active layer on frame or selection">Clear layer</button><button id="deleteFrameBtn" class="danger">Delete</button>
       <button id="loopBtn" class="toggle-on" title="Toggle loop playback">Loop</button>
@@ -348,18 +362,28 @@
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastUndoBtn" type="button" class="hidden">Undo</button></div>
 <div id="confirmModal" class="modal-backdrop"><div class="modal"><h2 id="modalTitle">Start a new project?</h2><p id="modalText">Unsaved edits stay in this browser. Save a project file if you want a permanent copy.</p><input id="modalInput" class="modal-input hidden" type="text" aria-label="Name"><div class="modal-actions"><button id="modalCancel">Cancel</button><button id="modalConfirm" class="primary">Continue</button></div></div></div>
 <script type="module" src="/src/studio/app.ts"></script>
-<div id="radialPalette" class="radial-palette" style="display:none">
+<div id="radialPalette" class="radial-palette" style="display:none" role="dialog" aria-label="Quick Brush and Color Pop-up Palette">
   <div class="radial-ring">
     <button type="button" class="radial-btn" data-tool="pencil" data-preset="pencil" style="--angle:0deg">Pencil</button>
     <button type="button" class="radial-btn" data-tool="pencil" data-preset="ink" style="--angle:45deg">Ink</button>
     <button type="button" class="radial-btn" data-tool="pencil" data-preset="marker" style="--angle:90deg">Marker</button>
     <button type="button" class="radial-btn" data-tool="eraser" style="--angle:135deg">Eraser</button>
     <button type="button" class="radial-btn" data-action="flip" style="--angle:180deg">Flip View</button>
-    <button type="button" class="radial-btn" data-action="undo" style="--angle:225deg">Undo</button>
-    <button type="button" class="radial-btn" data-action="redo" style="--angle:270deg">Redo</button>
-    <button type="button" class="radial-btn" data-action="close" style="--angle:315deg">✕ Close</button>
+    <button type="button" class="radial-btn" data-action="onion" style="--angle:225deg">Onion</button>
+    <button type="button" class="radial-btn" data-action="undo" style="--angle:270deg">Undo</button>
+    <button type="button" class="radial-btn" data-action="redo" style="--angle:315deg">Redo</button>
+    <button type="button" class="radial-center" id="radialCenterColor" title="Pick active brush colour" aria-label="Pick active colour"></button>
   </div>
-  <div class="radial-center" id="radialCenterColor"></div>
+  <div class="radial-panel">
+    <div id="radialSwatches" class="radial-swatches" aria-label="Recent colours"></div>
+    <div class="radial-quick-row">
+      <button type="button" id="radialSizeDownBtn" aria-label="Decrease brush size">−</button>
+      <span id="radialSizeOut" class="radial-size-val">5 px</span>
+      <button type="button" id="radialSizeUpBtn" aria-label="Increase brush size">+</button>
+      <button type="button" id="radialResetAngleBtn" title="Reset canvas rotation">0°</button>
+      <button type="button" class="radial-close-btn" data-action="close" aria-label="Close palette">✕</button>
+    </div>
+  </div>
 </div>
 <div id="screeningPlayerOverlay" class="screening-overlay" role="dialog" aria-label="Full-Screen Screening Player">
   <div class="screening-stage" id="screeningStageWrap" style="width:960px;aspect-ratio:16/9">
