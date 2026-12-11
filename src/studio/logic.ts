@@ -8,3 +8,5 @@ export * from "./domain/selection";
 export * from "./domain/project";
 export * from "./domain/projectNormalization";
 export * from "./domain/projectValidation";
+export * from "./domain/projectHistory";
+export * from "./domain/projectRecovery";
