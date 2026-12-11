@@ -902,4 +902,7 @@ body[data-active-tool="rig"] .context-bar {
   .timeline-head .spacer {
     display: none;
   }
+  .timeline-head #toggleAudioStripBtn {
+    order: 0 !important;
+  }
 }
