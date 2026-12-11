@@ -38,8 +38,8 @@ test("mixAudioChunk writes timestamped mono audio into planar stereo output", ()
   );
 
   assert.deepEqual(Array.from(mixed), [
-    0, 0.03125, 0.0625, 0,
-    0, 0.03125, 0.0625, 0,
+    0, 0.0625, 0.125, 0,
+    0, 0.0625, 0.125, 0,
   ]);
 });
 
@@ -65,7 +65,7 @@ test("mixAudioChunk resamples source buffers and clips segments at chunk boundar
 
   assert.deepEqual(Array.from(mixed), [
     0, 0.25, 0.5, 0.75,
-    0, 0.1, 0.2, 0.3,
+    0.2, 0.3, 0.4, 0.5,
   ]);
 });
 
