@@ -206,13 +206,15 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
   document.body.insertBefore(shell, document.body.firstChild);
 
   const topbar = document.querySelector<HTMLElement>(".app .topbar");
-  const brand = topbar?.querySelector<HTMLElement>(".brand");
-  if (topbar && brand && !document.getElementById("afStudioHomeBtn")) {
-    const homeButton = button("← Home", "af-studio-home-btn");
+  const projectTitle = topbar?.querySelector<HTMLElement>(".project-title");
+  if (topbar && projectTitle && !document.getElementById("afStudioHomeBtn")) {
+    const homeButton = button("", "af-studio-home-btn");
     homeButton.id = "afStudioHomeBtn";
     homeButton.title = "Return to AnimeForge Home";
+    homeButton.setAttribute("aria-label", "Home");
+    homeButton.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" fill="currentColor" stroke="none"/></svg>';
     homeButton.addEventListener("click", () => showHome());
-    topbar.insertBefore(homeButton, brand);
+    topbar.insertBefore(homeButton, projectTitle);
   }
 
   let refreshGeneration = 0;
