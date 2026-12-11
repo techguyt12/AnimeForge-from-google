@@ -29,7 +29,7 @@ test("audio asset parser returns the known record shape for valid stored data", 
   });
 
   assert.deepEqual(parsed, asset);
-  assert.equal(Object.hasOwn(parsed ?? {}, "unexpected"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsed ?? {}, "unexpected"), false);
 });
 
 test("audio asset parser rejects non-record values", () => {
