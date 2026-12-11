@@ -115,6 +115,39 @@ export function hsvToHex(hDeg: number, s: number, v: number): string {
   return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 }
 
+/**
+ * Convert RGB channel values to a CSS hex colour.
+ * Values are rounded and clamped to the 0–255 channel range.
+ */
+export function rgbToHex(r: number, g: number, b: number): string {
+  return (
+    "#" +
+    [r, g, b]
+      .map((value) =>
+        Math.max(0, Math.min(255, Math.round(value)))
+          .toString(16)
+          .padStart(2, "0")
+      )
+      .join("")
+  );
+}
+
+/**
+ * Convert a hex colour to opaque RGBA channels.
+ * Invalid/missing channels keep the Studio's historical zero fallback.
+ */
+export function hexToRgba(
+  hex: string | null | undefined
+): [number, number, number, number] {
+  const value = (hex || "#202832").replace("#", "");
+  return [
+    parseInt(value.slice(0, 2), 16) || 0,
+    parseInt(value.slice(2, 4), 16) || 0,
+    parseInt(value.slice(4, 6), 16) || 0,
+    255,
+  ];
+}
+
 export function hexToHsv(hex: string): { h: number; s: number; v: number } {
   const clean = (hex || "").trim().replace(/^#/, "");
   const full =
