@@ -207,3 +207,8 @@ GitHub Actions passed for commit 1bc92babbd6c50125a94d9829893836df5267701: TypeS
 This verifies a short 10-second WebM A/V alignment case. It does not establish long-duration drift bounds, AAC MP4 audio output, Android behavior or low-memory device performance.
 
 This audit is a source review, not an executed test report. No feature is marked verified end-to-end until CI and browser tests pass.
+
+
+### Windows verification — user-run acceptance
+
+The user ran the final donor branch head `f2328c464be0ed10ec10135a725144e1beb74f01` locally on Windows using Bun and Playwright. Dependency installation, TypeScript, all 27 unit tests, production build, and all 20 browser/server tests passed. Unlike the Linux CI runner, this Windows browser exposed AAC WebCodecs support: the AAC-capable multi-track MP4 export-and-decode test executed and passed rather than being skipped. The long WebM timeline alignment test and the multi-track WebM decode test also passed. This is direct Windows browser evidence for AAC MP4 and WebM output, not yet Android/device evidence.
