@@ -2471,7 +2471,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   function toggleTopbar(force){
     topbarCollapsed=typeof force==="boolean"?force:!topbarCollapsed;
     document.body.classList.toggle("topbar-collapsed",topbarCollapsed);
-    if($("toggleTopbarBtn")){$("toggleTopbarBtn").textContent=topbarCollapsed?"▼ Show Top Bar":"▲ Top Bar";$("toggleTopbarBtn").classList.toggle("toggle-on",topbarCollapsed);}
+    if($("toggleTopbarBtn")){$("toggleTopbarBtn").textContent=window.innerWidth<=380?(topbarCollapsed?"Show":"Top"):(topbarCollapsed?"▼ Show Top Bar":"▲ Top Bar");$("toggleTopbarBtn").classList.toggle("toggle-on",topbarCollapsed);}
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
   let timelineCollapsed=false;
