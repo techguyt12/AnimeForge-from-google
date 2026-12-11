@@ -6,7 +6,9 @@ import {
   formatFrameCountLabel,
   formatProjectSummary,
   hexToHsv,
+  hexToRgba,
   hsvToHex,
+  rgbToHex,
   hsvToRgb,
   matchesSettingQuery,
   resolveRadialSelection,
@@ -45,6 +47,17 @@ test("HSV and Hex conversions round-trip primaries cleanly", () => {
   const roundTrip = hexToHsv("#52e2be");
   assert.ok(Math.abs(roundTrip.h - 165) < 2);
   assert.ok(roundTrip.s > 0.6 && roundTrip.v > 0.85);
+});
+
+test("rgbToHex rounds and clamps channel values", () => {
+  assert.equal(rgbToHex(12.7, 126.5, 300), "#0d7fff");
+  assert.equal(rgbToHex(-8, 128, 255), "#0080ff");
+});
+
+test("hexToRgba converts colours and preserves safe fallbacks", () => {
+  assert.deepEqual(hexToRgba("#a1B2c3"), [161, 178, 195, 255]);
+  assert.deepEqual(hexToRgba(""), [32, 40, 50, 255]);
+  assert.deepEqual(hexToRgba("#GG0000"), [0, 0, 0, 255]);
 });
 
 test("matchesSettingQuery supports multi-word filtering", () => {
