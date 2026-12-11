@@ -1,7 +1,7 @@
 import { createDialogShell, StudioModalBridge } from "./dialogShell";
 
 export function createNewProjectWizardModal(bridge: StudioModalBridge) {
-  const newProjDialog = createDialogShell("newProjectWizardModal", "New Animation Scene");
+  const newProjDialog = createDialogShell("newProjectWizardModal", "New Scene Setup");
   let wizWidth = 960;
   let wizHeight = 540;
   let wizFps = 12;
