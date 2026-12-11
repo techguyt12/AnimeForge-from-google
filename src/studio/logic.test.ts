@@ -14,6 +14,8 @@ import {
   extractMagicWandRegion,
   extractWaveformPeaks,
   fileSafeName,
+  PROJECT_SCHEMA,
+  PROJECT_VERSION,
   pointInPolygon,
   strokeInsideLasso,
   distanceToSegment,
@@ -37,6 +39,118 @@ import {
   zipCrc32,
 } from "./logic";
 import { encodeAnimatedGif } from "./gifEncoder";
+import type { StudioProjectDocument, StudioProjectInput } from "./domain/project";
+import type { StudioSelectionState } from "./domain/selection";
+
+const typedProjectFixture: StudioProjectDocument = {
+  schema: PROJECT_SCHEMA,
+  schema_version: PROJECT_VERSION,
+  project_id: "project-type-fixture",
+  name: "Typed model fixture",
+  canvas: { width: 960, height: 540, background: "#ffffff" },
+  fps: 12,
+  groups: [
+    { id: "group-1", name: "Character", visible: true, collapsed: false, parentId: null },
+  ],
+  references: [
+    {
+      id: "reference-1",
+      name: "Pose reference",
+      dataUrl: "data:image/jpeg;base64,AA==",
+      assetWidth: 1,
+      assetHeight: 1,
+      x: 0,
+      y: 0,
+      width: 64,
+      height: 64,
+      opacity: 0.35,
+      visible: true,
+      locked: false,
+      flipX: false,
+    },
+  ],
+  audio: null,
+  audioTracks: [
+    {
+      id: "audio-1",
+      name: "Voice",
+      durationSec: 1,
+      volume: 1,
+      muted: false,
+    },
+  ],
+  frames: [
+    {
+      duration: 1,
+      viseme: "rest",
+      camera: { keyframe: true, x: 0, y: 0, zoom: 1, rotationDeg: 0, easing: "ease-in-out" },
+      rig: createDefaultRigPose(480, 300),
+      layers: [
+        {
+          id: "layer-1",
+          name: "Drawing",
+          visible: true,
+          locked: false,
+          alphaLock: false,
+          clipToBelow: false,
+          opacity: 1,
+          blendMode: "source-over",
+          groupId: null,
+          fx: { blurPx: 0, brightness: 100 },
+          strokes: [
+            {
+              tool: "pencil",
+              color: "#202832",
+              size: 4,
+              brushStyle: "pencil",
+              stabilizer: 0,
+              filled: false,
+              respectAlphaLock: true,
+              points: [{ x: 10, y: 20, pressure: 0.5 }],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  created_at: "2026-12-11T00:00:00.000Z",
+  updated_at: "2026-12-11T00:00:00.000Z",
+};
+
+const legacyProjectInputFixture: StudioProjectInput = {
+  schema: PROJECT_SCHEMA,
+  schema_version: PROJECT_VERSION,
+  canvas: { width: 960, height: 540 },
+  fps: 12,
+  frames: [
+    {
+      layers: [
+        {
+          id: "layer-1",
+          name: "Drawing",
+          strokes: [],
+        },
+      ],
+    },
+  ],
+};
+
+const selectionStateFixture: StudioSelectionState = {
+  currentFrame: 0,
+  selectedFrameIndices: new Set([0]),
+  lastSelectedFrame: 0,
+  selectedLayerId: "layer-1",
+  selectedStrokeIndex: -1,
+  selectedStrokeIndices: [],
+};
+
+test("typed Studio model covers project, frame, layer, media and selection state", () => {
+  assert.equal(typedProjectFixture.frames[0].layers[0].strokes[0].respectAlphaLock, true);
+  assert.equal(typedProjectFixture.references[0].id, "reference-1");
+  assert.equal(typedProjectFixture.audioTracks[0].id, "audio-1");
+  assert.equal(legacyProjectInputFixture.frames[0].layers[0].locked, undefined);
+  assert.equal(selectionStateFixture.selectedFrameIndices.has(0), true);
+});
 
 test("stabilizePoints smooths interior points while preserving endpoints", () => {
   const input = [
