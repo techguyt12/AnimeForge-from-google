@@ -75,7 +75,6 @@ import {
 import type { StrokePoint, StudioStroke } from "./domain/constants.ts";
 import type {
   AnimationFrame,
-  LayerGroup,
   ReferenceImage,
   StudioLayer,
   StudioProjectDocument,
