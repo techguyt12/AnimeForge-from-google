@@ -873,3 +873,33 @@ body[data-active-tool="rig"] .context-bar {
     padding: 7px 8px;
   }
 }
+
+
+/* Narrow timeline: keep its header to one scrollable row so it cannot cover frame cells. */
+@media (max-width: 380px) {
+  .timeline {
+    grid-template-rows: 44px minmax(0, 1fr) 22px !important;
+  }
+  .timeline-head {
+    display: flex;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    align-content: center;
+    height: 44px;
+    min-height: 44px;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .timeline-head::-webkit-scrollbar {
+    display: none;
+  }
+  .timeline-head > * {
+    flex: 0 0 auto;
+  }
+  .timeline-head .spacer {
+    display: none;
+  }
+}
