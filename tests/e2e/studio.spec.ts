@@ -1066,9 +1066,10 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
     process.env.ANIMEFORGE_LONG_SYNC !== "1",
     "Set ANIMEFORGE_LONG_SYNC=1 to run the ten-minute real-time device acceptance test."
   );
-  // The export itself is real-time (10 minutes). Leave room for browser demux/decode
-  // and the accelerated endpoint measurement, while giving each analysis phase a
-  // bounded timeout and its own diagnostic output.
+  // The output timeline is 600 seconds, but the timestamped muxer encodes offline
+  // rather than recording in real time. Leave room for full-length audio chunking,
+  // video encoding, browser decode and endpoint measurement. Each analysis phase
+  // has its own bounded timeout and diagnostic output.
   test.setTimeout(20 * 60 * 1000);
 
   await page.goto("/");
