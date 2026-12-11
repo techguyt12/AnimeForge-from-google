@@ -335,7 +335,7 @@
     <div class="timeline-head">
       <strong>Timeline</strong><span id="timelineSummary" class="status">1 frame</span>
       <div class="scrubber-wrap" title="Scrub frames with live audio grain"><input id="frameScrubber" type="range" min="0" max="0" value="0" aria-label="Timeline scrubber"></div>
-      <button id="toggleAudioStripBtn" type="button" title="Show audio tracks, recording and lip-sync controls">♪ Audio</button>
+      <button id="toggleAudioStripBtn" type="button" title="Show audio tracks, recording and lip-sync controls" aria-controls="audioTrackStrip" aria-expanded="false">♪ Audio</button>
       <div class="spacer"></div>
       <button id="addFrameBtn">＋ Frame</button>
       <button id="duplicateFrameBtn">Duplicate</button>
@@ -360,7 +360,7 @@
       <button id="playBtn" class="play-button">▶ Play</button>
       <button id="nextFrameBtn" title="Next frame"><svg class="ico" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
       <button id="toggleTimelineCollapseBtn" type="button" class="quiet" title="Collapse or expand timeline">▼ Timeline</button>
-    </div>    <div id="audioTrackStrip" class="audio-strip hidden" aria-label="Timeline audio tracks">
+    </div>    <div id="audioTrackStrip" class="audio-strip hidden" role="region" aria-label="Timeline audio tracks">
       <div id="audioTrackTabs" class="audio-track-tabs" role="tablist" aria-label="Audio tracks"></div>
       <div class="audio-strip-row">
         <button id="stripImportAudioBtn" type="button">＋ Import</button>
