@@ -185,7 +185,7 @@ export function createAiDirectorModal(bridge: StudioModalBridge) {
       lastPlan.frames.forEach((f, idx) => {
         const cell = document.createElement("div");
         cell.className = "af-story-thumb";
-        const thumb = renderPlanThumb(f, proj.canvas.width, proj.canvas.height, proj.canvas.background);
+        const thumb = renderPlanThumb(f, proj.canvas.width, proj.canvas.height, proj.canvas.background || "#ffffff");
         const cap = document.createElement("span");
         cap.textContent = `#${idx + 1} ${f.note || `${f.strokes?.length || 0} strokes`}`;
         cell.append(thumb, cap);
