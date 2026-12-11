@@ -89,3 +89,31 @@ test("Home recent projects are populated from the local Project Library", async 
   await expect(recentCard).toBeVisible();
   await expect(recentCard.getByRole("button", { name: "Open" })).toBeVisible();
 });
+
+test("Story & Storyboard starter templates populate the brief and fit folded Galaxy Fold cover width", async ({ page }) => {
+  await page.setViewportSize({ width: 344, height: 882 });
+  await page.goto("/");
+
+  const homeOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(homeOverflow).toBe(false);
+
+  await page.locator('#animeforgeNavigation .af-nav-links [data-route="story"]').click();
+  await expect(page.getByRole("heading", { name: "Story & Storyboard" })).toBeVisible();
+
+  const storyOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(storyOverflow).toBe(false);
+
+  const starterBtn = page.locator(".af-nav-story-starters [data-starter='action-leap']");
+  await expect(starterBtn).toBeVisible();
+  await starterBtn.click();
+  await expect(page.locator("#afStoryPrompt")).not.toHaveValue("");
+
+  await page.locator('#animeforgeNavigation [data-action="open-ai-director"]').click();
+  await expect(page.locator("#aiDirectorModal.open")).toBeVisible();
+  await expect(page.locator('#aiDirectorModal textarea[aria-label="Animation prompt"]')).toHaveValue(/mossy boulder/);
+});
+

@@ -1423,10 +1423,90 @@ test("WebM export decodes a real multi-track mix with offsets, trim, mute and ma
     }
   }, Array.from(bytes));
 
-  // The decoded audio stream ends shortly after the last clip, even though
-  // the video continues with silent frames to the end of the animation.
   expect(decoded.duration).toBeGreaterThan(0.35);
   expect(decoded.early).toBeGreaterThan(0.015);
   expect(decoded.late).toBeGreaterThan(decoded.early * 1.5);
   expect(decoded.afterClips).toBeLessThan(0.01);
 });
+
+test("HSV color picker renders non-black gradients, radial Ink preset switches brush style, and Settings Hub updates live studio preferences", async ({ page }) => {
+  await page.goto("/?autostart=1");
+
+  const topRightRgb = await page.evaluate(() => {
+    const cvs = document.getElementById("hsvWheelCanvas") as HTMLCanvasElement;
+    const ctx = cvs.getContext("2d")!;
+    const px = ctx.getImageData(cvs.width - 2, 2, 1, 1).data;
+    return [px[0], px[1], px[2]];
+  });
+  expect(topRightRgb[0] + topRightRgb[1] + topRightRgb[2]).toBeGreaterThan(60);
+
+  const hsvBox = await page.locator("#hsvWheelCanvas").boundingBox();
+  expect(hsvBox).not.toBeNull();
+  await page.mouse.click(hsvBox!.x + hsvBox!.width - 6, hsvBox!.y + 6);
+  const pickedHex = await page.locator("#colorInput").inputValue();
+  expect(pickedHex).not.toBe("#000000");
+
+  await page.locator("#stageCanvas").click({ button: "right", position: { x: 240, y: 180 } });
+  await expect(page.locator("#radialPalette.open")).toBeVisible();
+  await page.locator('#radialPalette [data-preset="ink"]').click();
+  await expect(page.locator("#brushPreset")).toHaveValue("ink");
+
+  await page.locator("#studioMenuBtn").click();
+  await page.locator("#settingsHubMenuBtn").click();
+  await expect(page.locator("#settingsHubModal.open")).toBeVisible();
+
+  await page.locator('#settingsHubModal input[aria-label="Search settings"]').fill("Pure White");
+  const whiteToggle = page.locator('#settingsHubModal input[aria-label="Toggle pure white canvas"]');
+  await expect(whiteToggle).toBeVisible();
+  await whiteToggle.click();
+  await expect(page.locator("body")).toHaveClass(/pure-white-canvas/);
+});
+
+test("Animation Studio fits desktop (1440x900), folded (344x882), and unfolded (717x512) viewports without clipping primary controls", async ({ page }) => {
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 344, height: 882 },
+    { width: 717, height: 512 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.goto("/?autostart=1");
+
+    const metrics = await page.evaluate(() => {
+      const vw = window.innerWidth;
+      const box = (sel: string) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const strip = document.getElementById("framesStrip");
+      const firstTrackRow = document.querySelector("#framesStrip .timeline-track-row");
+      const stripRect = strip?.getBoundingClientRect() ?? null;
+      const trackRect = firstTrackRow?.getBoundingClientRect() ?? null;
+      return {
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        vw,
+        save: box("#saveProjectBtn"),
+        exportBtn: box("#exportMenuBtn"),
+        fitBtn: box("#zoomFitBtn"),
+        inspectorBtn: box("#toggleInspectorBtn"),
+        addFrameBtn: box("#addFrameBtn"),
+        playBtn: box("#playBtn"),
+        trackVisibleInsideStrip: Boolean(stripRect && trackRect && trackRect.bottom <= stripRect.bottom + 2),
+      };
+    });
+
+    expect(metrics.overflow).toBe(false);
+    for (const key of ["save", "exportBtn", "fitBtn", "inspectorBtn", "addFrameBtn", "playBtn"] as const) {
+      const b = metrics[key];
+      expect(b).not.toBeNull();
+      expect(b!.width).toBeGreaterThan(0);
+      expect(b!.left).toBeGreaterThanOrEqual(0);
+      expect(b!.right).toBeLessThanOrEqual(metrics.vw + 1);
+    }
+    if (vp.width === 344) {
+      expect(metrics.trackVisibleInsideStrip).toBe(true);
+    }
+  }
+});
+

@@ -4,6 +4,8 @@ import {
   loadLibraryProject,
   saveLibraryProject,
 } from "./storage";
+import { RESOLUTION_PRESETS } from "./logic";
+import { matchesSettingQuery } from "./uiHelpers";
 
 export interface DirectorPlan {
   summary?: string;
@@ -46,6 +48,19 @@ export interface NewProjectSettings {
   background: string;
 }
 
+export interface StudioPreferencesSnapshot {
+  theme: "dark" | "light";
+  pureWhite: boolean;
+  inspectorStacked: boolean;
+  onion: boolean;
+  cameraPreview: boolean;
+  loopPlayback: boolean;
+  stylusPressure: boolean;
+  velocityTaper: boolean;
+  fps: number;
+  resolution: string;
+}
+
 export interface StudioModalBridge {
   getProject: () => {
     project_id: string;
@@ -67,6 +82,9 @@ export interface StudioModalBridge {
   };
   connectCollab: (roomId: string, artistName: string) => void;
   disconnectCollab: () => void;
+  getPreferences?: () => StudioPreferencesSnapshot;
+  updatePreference?: (key: string, value: boolean | string | number) => void;
+  openScreeningPlayer?: () => void;
   toast: (msg: string) => void;
 }
 
@@ -79,78 +97,100 @@ function ensureModalStyles() {
   style.textContent = `
     .af-dialog-backdrop {
       position: fixed; inset: 0; background: rgba(5,8,13,.74); backdrop-filter: blur(5px);
-      display: none; place-items: center; z-index: 80;
+      display: none; place-items: center; z-index: 80; padding: 12px;
     }
     .af-dialog-backdrop.open { display: grid; }
     .af-dialog {
-      width: min(620px, calc(100vw - 28px)); max-height: calc(100vh - 40px);
+      width: min(640px, 100%); max-height: calc(100dvh - 24px);
       background: var(--panel, #161f2b); border: 1px solid var(--line, #34465c); border-radius: 14px;
       padding: 18px 20px; box-shadow: var(--shadow, 0 22px 54px rgba(0,0,0,.6));
       display: flex; flex-direction: column; gap: 12px; color: var(--text, #eef3fa);
     }
     .af-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .af-dialog-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
-    .af-dialog-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
-    .af-dialog textarea, .af-dialog input[type="text"] {
+    .af-dialog-head h2 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
+    .af-dialog-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: 12px; padding-right: 2px; }
+    .af-dialog textarea, .af-dialog input[type="text"], .af-dialog select {
       width: 100%; background: var(--bg, #10161f); border: 1px solid var(--line, #304157); border-radius: 8px;
       color: var(--text, #eef3fa); padding: 9px 11px; font-family: inherit; font-size: 12px;
     }
     .af-dialog textarea.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 150px; }
-    .af-dialog textarea:focus, .af-dialog input[type="text"]:focus { outline: none; border-color: var(--accent, #52e2be); }
+    .af-dialog textarea:focus, .af-dialog input[type="text"]:focus, .af-dialog select:focus { outline: none; border-color: var(--accent, #52e2be); }
+    .af-muted { color: var(--muted, #8b99ad); font-size: 12px; line-height: 1.5; }
     .af-plan-card {
-      background: var(--bg, #10161f); border: 1px solid var(--line, #2b3a4f); border-radius: 10px; padding: 11px;
+      background: var(--bg, #10161f); border: 1px solid var(--line, #2b3a4f); border-radius: 10px; padding: 12px;
       display: flex; flex-direction: column; gap: 8px;
     }
     .af-list-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 10px; border-radius: 9px; background: var(--panel2, #18202c); border: 1px solid var(--line, #263244);
+      padding: 10px 12px; border-radius: 10px; background: var(--panel2, #18202c); border: 1px solid var(--line, #263244);
     }
     .af-list-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .af-list-meta strong { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .af-list-meta span { font-size: 10px; color: var(--muted, #8b99ad); }
+    .af-list-meta span { font-size: 11px; color: var(--muted, #8b99ad); font-variant-numeric: tabular-nums; }
     .af-btn-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
     .af-chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .af-chip-btn {
-      font-size: 11px; padding: 4px 9px; border-radius: 99px;
+      font-size: 11px; padding: 6px 11px; border-radius: 8px; min-height: 32px;
       background: var(--panel2, #18202c); border: 1px solid var(--line, #2d3c52); color: var(--text, #dce6f2);
     }
     .af-chip-btn:hover { border-color: var(--accent, #52e2be); color: var(--accent2, #8ef0d8); }
+    .af-chip-btn.active { background: var(--accent-soft, rgba(82,226,190,.16)); border-color: var(--accent, #52e2be); color: var(--accent2, #8ef0d8); font-weight: 650; }
     .af-seg {
-      display: inline-flex; padding: 2px; border-radius: 8px;
-      background: var(--bg, #10161f); border: 1px solid var(--line, #2d3c52); gap: 2px;
+      display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: 9px;
+      background: var(--bg, #10161f); border: 1px solid var(--line, #2d3c52); gap: 3px;
     }
     .af-seg button {
-      border: 0; border-radius: 6px; padding: 5px 10px; font-size: 11px;
+      border: 0; border-radius: 6px; padding: 6px 10px; font-size: 11px; min-height: 32px;
       background: transparent; color: var(--muted, #8b99ad);
     }
     .af-seg button.active {
       background: var(--accent-soft, rgba(82,226,190,.16)); color: var(--accent2, #8ef0d8); font-weight: 650;
     }
-    .af-story-strip {
-      display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px;
-    }
+    .af-story-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; }
     .af-story-thumb {
       flex: 0 0 98px; display: flex; flex-direction: column; gap: 4px;
       background: var(--panel2, #18202c); border: 1px solid var(--line, #2b3a4f); border-radius: 8px; padding: 4px;
     }
     .af-story-thumb canvas { width: 88px; height: 50px; border-radius: 4px; background: #fff; display: block; }
     .af-story-thumb span { font-size: 10px; color: var(--muted, #8b99ad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .af-shortcut-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+    .af-shortcut-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .af-shortcut-group { background: var(--panel2, #18202c); border: 1px solid var(--line, #263244); border-radius: 10px; padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; }
     .af-shortcut-group h3 { margin: 0 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--accent2, #8ef0d8); }
     .af-shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
-    .af-error { color: #ffb4bd; background: rgba(240,116,130,.12); border: 1px solid rgba(240,116,130,.4); padding: 8px 10px; border-radius: 8px; font-size: 11px; }
-    .af-peer-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 99px; background: var(--panel2, #18202c); border: 1px solid var(--line, #2d3c52); font-size: 11px; }
+    .af-error { color: var(--red, #f07482); background: rgba(240,116,130,.12); border: 1px solid rgba(240,116,130,.4); padding: 8px 10px; border-radius: 8px; font-size: 11px; }
+    .af-warning-note { padding: 10px 12px; border: 1px solid rgba(242,182,109,.35); border-radius: 10px; background: rgba(242,182,109,.09); color: var(--orange, #f4b768); font-size: 12px; line-height: 1.5; }
+    .af-peer-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--panel2, #18202c); border: 1px solid var(--line, #2d3c52); font-size: 11px; }
     .af-peer-dot { width: 8px; height: 8px; border-radius: 50%; }
-    .af-aspect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+    .af-aspect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 8px; }
     .af-aspect-card {
-      display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 8px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 11px 8px;
       border-radius: 10px; background: var(--panel2, #18202c); border: 1px solid var(--line, #263244);
-      color: var(--text, #eef3fa); text-align: center; cursor: pointer;
+      color: var(--text, #eef3fa); text-align: center; cursor: pointer; min-height: 82px;
     }
     .af-aspect-card.active { border-color: var(--accent, #52e2be); background: var(--accent-soft, rgba(82,226,190,.14)); color: var(--accent2, #8ef0d8); }
-    .af-aspect-box { border: 2px solid currentColor; border-radius: 3px; opacity: 0.8; }
-    .af-field-label { font-size: 11px; font-weight: 700; color: var(--muted, #8b99ad); text-transform: uppercase; letter-spacing: .6px; margin-top: 4px; }
+    .af-aspect-box { border: 2px solid currentColor; border-radius: 3px; opacity: 0.85; }
+    .af-field-label { font-size: 11px; font-weight: 700; color: var(--muted, #8b99ad); text-transform: uppercase; letter-spacing: .5px; margin-top: 4px; }
+    .af-setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 0; border-top: 1px solid var(--line, #263244);
+    }
+    .af-setting-row:first-of-type { border-top: 0; padding-top: 2px; }
+    .af-setting-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .af-setting-meta strong { font-size: 12px; font-weight: 600; color: var(--text); }
+    .af-setting-meta span { font-size: 11px; color: var(--muted); line-height: 1.4; }
+    .af-setting-ctrl { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+    .af-setting-ctrl select { width: auto; min-width: 148px; padding: 5px 8px; font-size: 11px; }
+    .af-setting-ctrl input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+    @media (max-width: 520px) {
+      .af-dialog { padding: 14px; gap: 10px; }
+      .af-dialog-head button { min-height: 38px; }
+      .af-aspect-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .af-setting-row { flex-wrap: wrap; gap: 8px; }
+      .af-setting-ctrl { width: 100%; justify-content: flex-end; }
+      .af-setting-ctrl select { width: 100%; }
+      .af-list-row { flex-direction: column; align-items: stretch; }
+      .af-list-row > div:last-child { justify-content: flex-end; }
+    }
   `;
   document.head.appendChild(style);
 }
@@ -446,7 +486,7 @@ export function createStudioModals(bridge: StudioModalBridge) {
   libTop.className = "af-btn-row";
   libTop.style.justifyContent = "space-between";
   const libInfo = document.createElement("span");
-  libInfo.style.color = "#8b99ad";
+  libInfo.className = "af-muted";
   libInfo.textContent = "Stores multi-megabyte projects locally beyond browser cookie/localStorage limits.";
   const saveToLibBtn = document.createElement("button");
   saveToLibBtn.type = "button";
@@ -460,13 +500,13 @@ export function createStudioModals(bridge: StudioModalBridge) {
   libraryDialog.body.append(libTop, libList);
 
   async function refreshLibraryList() {
-    libList.innerHTML = `<div style="color:#8b99ad">Loading saved projects…</div>`;
+    libList.innerHTML = `<div class="af-muted">Loading saved projects…</div>`;
     try {
       const items = await listLibraryProjects();
       libList.innerHTML = "";
       if (!items.length) {
         const empty = document.createElement("div");
-        empty.style.color = "#8b99ad";
+        empty.className = "af-muted";
         empty.textContent = "No projects saved in your IndexedDB library yet.";
         libList.append(empty);
         return;
@@ -556,7 +596,7 @@ export function createStudioModals(bridge: StudioModalBridge) {
   collabDialog.body.append(
     Object.assign(document.createElement("div"), {
       textContent: "Join the same Room ID across tabs or browsers to sync strokes, frames, and live cursors over WebSockets.",
-      style: "color:#8b99ad",
+      className: "af-muted",
     }),
     roomInput,
     nameInput,
@@ -573,7 +613,7 @@ export function createStudioModals(bridge: StudioModalBridge) {
     collabPeers.innerHTML = "";
     if (!st.connected) {
       const msg = document.createElement("span");
-      msg.style.color = "#8b99ad";
+      msg.className = "af-muted";
       msg.textContent = "Not connected to a live room.";
       collabPeers.append(msg);
       return;
@@ -604,7 +644,7 @@ export function createStudioModals(bridge: StudioModalBridge) {
   const scriptDialog = createDialogShell("scriptConsoleModal", "Studio Scripting Console (window.animeforge)");
   const scriptWarning = document.createElement("div");
   scriptWarning.setAttribute("role", "note");
-  scriptWarning.style.cssText = "padding:10px 12px;border:1px solid rgba(242,182,109,.35);border-radius:10px;background:rgba(242,182,109,.08);color:#f2c98f;font-size:12px;line-height:1.5;";
+  scriptWarning.className = "af-warning-note";
   scriptWarning.textContent = "Trusted code only: scripts run in the Studio page, not in an isolated sandbox. They can access the page and browser capabilities available to the app. Do not paste scripts from sources you do not trust.";
 
   const scriptPresets = document.createElement("div");
@@ -617,7 +657,7 @@ export function createStudioModals(bridge: StudioModalBridge) {
 
   const scriptOutput = document.createElement("div");
   scriptOutput.style.fontSize = "11px";
-  scriptOutput.style.color = "#8ef0d8";
+  scriptOutput.style.color = "var(--accent2)";
 
   const preset1 = document.createElement("button");
   preset1.type = "button";
@@ -850,68 +890,275 @@ export function createStudioModals(bridge: StudioModalBridge) {
     wizFooter
   );
 
-  // 7. Unified Settings Hub Modal
+  // 7. Unified Settings Hub Modal (interactive + searchable)
   const settingsDialog = createDialogShell("settingsHubModal", "Unified Settings Hub");
   const sSearch = document.createElement("input");
   sSearch.type = "text";
-  sSearch.placeholder = "Search preferences (canvas, audio, fps, theme)...";
+  sSearch.placeholder = "Search settings (theme, fps, resolution, stylus, onion, shortcuts)...";
   sSearch.setAttribute("aria-label", "Search settings");
 
   const sTabsRow = document.createElement("div");
   sTabsRow.className = "af-chip-row";
-  const sCats = ["Canvas & Defaults", "Audio & Export", "AI & Script", "Touch & Stylus", "Theme & Display"];
+  const sCats = ["All", "Canvas & Defaults", "Touch & Stylus", "Theme & Display", "Audio & Export"];
   let activeSCat = "Canvas & Defaults";
   const sContent = document.createElement("div");
-  sContent.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:8px";
+  sContent.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:4px";
+
+  interface HubItem {
+    category: string;
+    label: string;
+    description: string;
+    keywords: string;
+    renderControl: (prefs: StudioPreferencesSnapshot) => HTMLElement;
+  }
+
+  function makeToggleControl(checked: boolean, ariaLabel: string, onChange: (val: boolean) => void): HTMLElement {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = checked;
+    input.setAttribute("aria-label", ariaLabel);
+    input.onchange = () => onChange(input.checked);
+    return input;
+  }
+
+  const hubItems: HubItem[] = [
+    {
+      category: "Canvas & Defaults",
+      label: "Stage Resolution",
+      description: "Change the active project canvas dimensions.",
+      keywords: "width height size aspect 16:9 9:16 1:1 4:3",
+      renderControl: (prefs) => {
+        const sel = document.createElement("select");
+        sel.setAttribute("aria-label", "Stage Resolution");
+        for (const p of RESOLUTION_PRESETS) {
+          const opt = document.createElement("option");
+          opt.value = `${p.width}x${p.height}`;
+          opt.textContent = p.label;
+          if (opt.value === prefs.resolution) opt.selected = true;
+          sel.append(opt);
+        }
+        sel.onchange = () => bridge.updatePreference?.("resolution", sel.value);
+        return sel;
+      },
+    },
+    {
+      category: "Canvas & Defaults",
+      label: "Frame Rate (FPS)",
+      description: "Controls playback speed and exported video timing.",
+      keywords: "fps playback timing speed 6 12 15 24 30",
+      renderControl: (prefs) => {
+        const sel = document.createElement("select");
+        sel.setAttribute("aria-label", "Frame Rate");
+        for (const fps of [6, 12, 15, 24, 30]) {
+          const opt = document.createElement("option");
+          opt.value = String(fps);
+          opt.textContent = `${fps} FPS`;
+          if (fps === prefs.fps) opt.selected = true;
+          sel.append(opt);
+        }
+        sel.onchange = () => bridge.updatePreference?.("fps", Number(sel.value));
+        return sel;
+      },
+    },
+    {
+      category: "Canvas & Defaults",
+      label: "Onion Skin Overlay",
+      description: "Show ghosted previous and next frames on stage.",
+      keywords: "onion skin trace animation frame ghost",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.onion, "Toggle onion skin", (val) => bridge.updatePreference?.("onion", val)),
+    },
+    {
+      category: "Canvas & Defaults",
+      label: "2.5D Camera Preview",
+      description: "Preview pan, zoom, and rotation keyframes live on stage.",
+      keywords: "camera preview pan zoom rotation keyframe",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.cameraPreview, "Toggle 2.5D camera preview", (val) => bridge.updatePreference?.("cameraPreview", val)),
+    },
+    {
+      category: "Canvas & Defaults",
+      label: "Loop Playback",
+      description: "Repeat playback continuously across the timeline or In/Out range.",
+      keywords: "loop play repeat playback",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.loopPlayback, "Toggle loop playback", (val) => bridge.updatePreference?.("loopPlayback", val)),
+    },
+    {
+      category: "Touch & Stylus",
+      label: "Stylus Pressure Sensitivity",
+      description: "Vary stroke width dynamically using Android / tablet pen pressure.",
+      keywords: "stylus pen pressure sensitivity android tablet",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.stylusPressure, "Toggle stylus pressure", (val) => bridge.updatePreference?.("stylusPressure", val)),
+    },
+    {
+      category: "Touch & Stylus",
+      label: "Velocity Taper",
+      description: "Taper fast strokes smoothly when drawing with touch or mouse.",
+      keywords: "velocity taper stroke smooth touch mouse",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.velocityTaper, "Toggle velocity taper", (val) => bridge.updatePreference?.("velocityTaper", val)),
+    },
+    {
+      category: "Touch & Stylus",
+      label: "Shortcuts & Touch Gestures",
+      description: "2-finger tap undo, 3-finger redo, pinch zoom, and keyboard shortcuts.",
+      keywords: "shortcuts gestures keyboard keys help ?",
+      renderControl: () => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "View Guide";
+        btn.onclick = () => {
+          settingsDialog.close();
+          shortcutsDialog.open();
+        };
+        return btn;
+      },
+    },
+    {
+      category: "Theme & Display",
+      label: "Studio Appearance",
+      description: "Switch between Dark Obsidian and Light Cel studio themes.",
+      keywords: "theme dark light appearance mode",
+      renderControl: (prefs) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = prefs.theme === "light" ? "Light Theme" : "Dark Theme";
+        btn.onclick = () => {
+          const next = prefs.theme === "light" ? "dark" : "light";
+          bridge.updatePreference?.("theme", next);
+          renderSettingsCat();
+        };
+        return btn;
+      },
+    },
+    {
+      category: "Theme & Display",
+      label: "Pure White Canvas Backdrop",
+      description: "Inspect linework on clean #FFFFFF paper without transparency grid.",
+      keywords: "pure white canvas paper inspection clean",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.pureWhite, "Toggle pure white canvas", (val) => bridge.updatePreference?.("pureWhite", val)),
+    },
+    {
+      category: "Theme & Display",
+      label: "Stacked Inspector Sections",
+      description: "Display Draw, Layers, and Scene panels together instead of tabs.",
+      keywords: "inspector stacked tabs panel dock layout",
+      renderControl: (prefs) =>
+        makeToggleControl(prefs.inspectorStacked, "Toggle stacked inspector", (val) => bridge.updatePreference?.("inspectorStacked", val)),
+    },
+    {
+      category: "Theme & Display",
+      label: "Full-Screen Screening Player",
+      description: "Watch the current animation on an unobstructed theater stage.",
+      keywords: "screening player theater preview playback",
+      renderControl: () => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Launch";
+        btn.onclick = () => {
+          settingsDialog.close();
+          bridge.openScreeningPlayer?.();
+        };
+        return btn;
+      },
+    },
+    {
+      category: "Audio & Export",
+      label: "Movie & Image Formats",
+      description: "Timestamped WebM (Opus + VP9/VP8), MP4 (WebCodecs), GIF, PNG & SVG sequences.",
+      keywords: "webm mp4 gif png svg export video codec",
+      renderControl: () => {
+        const span = document.createElement("span");
+        span.className = "af-muted";
+        span.textContent = "Use Export ▾";
+        return span;
+      },
+    },
+    {
+      category: "Audio & Export",
+      label: "Audio Persistence & Scripting",
+      description: "Audio blobs save in IndexedDB v2. Script Console runs same-page automation (trusted code only).",
+      keywords: "audio indexeddb storage script console",
+      renderControl: () => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Script Console";
+        btn.onclick = () => {
+          settingsDialog.close();
+          scriptDialog.open();
+        };
+        return btn;
+      },
+    },
+  ];
 
   function renderSettingsCat() {
     sContent.innerHTML = "";
+    const query = sSearch.value.trim();
+    const prefs: StudioPreferencesSnapshot = bridge.getPreferences?.() || {
+      theme: document.body.classList.contains("theme-light") ? "light" : "dark",
+      pureWhite: document.body.classList.contains("pure-white-canvas"),
+      inspectorStacked: document.body.classList.contains("inspector-stacked"),
+      onion: false,
+      cameraPreview: true,
+      loopPlayback: true,
+      stylusPressure: true,
+      velocityTaper: true,
+      fps: bridge.getProject().fps || 12,
+      resolution: `${bridge.getProject().canvas.width}x${bridge.getProject().canvas.height}`,
+    };
+
+    const visibleItems = hubItems.filter((item) => {
+      if (query) return matchesSettingQuery(item, query);
+      return activeSCat === "All" || item.category === activeSCat;
+    });
+
     const card = document.createElement("div");
     card.className = "af-plan-card";
-    const h3 = document.createElement("h3");
-    h3.textContent = activeSCat;
-    h3.style.cssText = "margin:0;font-size:13px;font-weight:700;color:var(--accent2)";
-    card.append(h3);
+    if (!visibleItems.length) {
+      const empty = document.createElement("div");
+      empty.className = "af-muted";
+      empty.textContent = `No settings matched "${query}". Try "theme", "fps", "stylus", or "white".`;
+      card.append(empty);
+      sContent.append(card);
+      return;
+    }
 
-    if (activeSCat === "Canvas & Defaults") {
-      card.append(
-        Object.assign(document.createElement("div"), { textContent: "Default Canvas Resolution: 960 × 540 (16:9)" }),
-        Object.assign(document.createElement("div"), { textContent: "Default Frame Rate: 12 FPS (Cinematic Cel)" }),
-        Object.assign(document.createElement("div"), { textContent: "Onion Skin Opacity & Ghosting: Enabled" })
-      );
-    } else if (activeSCat === "Audio & Export") {
-      card.append(
-        Object.assign(document.createElement("div"), { textContent: "WebM / MP4 Codec: VP9 / WebCodecs Hardware Accelerated" }),
-        Object.assign(document.createElement("div"), { textContent: "Audio Export Sample Rate: 44.1kHz Stereo" }),
-        Object.assign(document.createElement("div"), { textContent: "Sprite Sheet Columns & Padding: Auto-Grid" })
-      );
-    } else if (activeSCat === "AI & Script") {
-      card.append(
-        Object.assign(document.createElement("div"), { textContent: "AI Director Model: Gemini Flash (Storyboard & Rig Animation Plan)" }),
-        Object.assign(document.createElement("div"), { textContent: "Studio Console Sandbox: Enabled (window.animeforge API)" })
-      );
-    } else if (activeSCat === "Touch & Stylus") {
-      card.append(
-        Object.assign(document.createElement("div"), { textContent: "Stylus Pressure & Velocity Taper: Active" }),
-        Object.assign(document.createElement("div"), { textContent: "Two-Finger Tap Undo / Three-Finger Redo: Active" }),
-        Object.assign(document.createElement("div"), { textContent: "Pinch Zoom & Twist Rotation: Active" })
-      );
-    } else if (activeSCat === "Theme & Display") {
-      card.append(
-        Object.assign(document.createElement("div"), { textContent: "UI Theme: Dark Obsidian Studio (Default) / Light Cel" }),
-        Object.assign(document.createElement("div"), { textContent: "Pure White Canvas Mode: Distraction-free clean paper" }),
-        Object.assign(document.createElement("div"), { textContent: "Spring-Animated Dockable Panels: Active" })
-      );
+    for (const item of visibleItems) {
+      const row = document.createElement("div");
+      row.className = "af-setting-row";
+      const meta = document.createElement("div");
+      meta.className = "af-setting-meta";
+      const title = document.createElement("strong");
+      title.textContent = item.label;
+      const desc = document.createElement("span");
+      desc.textContent = query ? `${item.category} · ${item.description}` : item.description;
+      meta.append(title, desc);
+
+      const ctrl = document.createElement("div");
+      ctrl.className = "af-setting-ctrl";
+      ctrl.append(item.renderControl(prefs));
+      row.append(meta, ctrl);
+      card.append(row);
     }
     sContent.append(card);
   }
 
-  sCats.forEach(cat => {
+  sSearch.oninput = () => renderSettingsCat();
+  sCats.forEach((cat) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "af-chip-btn" + (cat === activeSCat ? " active" : "");
     btn.textContent = cat;
-    btn.onclick = () => { activeSCat = cat; renderSettingsCat(); sTabsRow.querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn)); };
+    btn.onclick = () => {
+      activeSCat = cat;
+      sSearch.value = "";
+      renderSettingsCat();
+      sTabsRow.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+    };
     sTabsRow.append(btn);
   });
   renderSettingsCat();
@@ -941,6 +1188,9 @@ export function createStudioModals(bridge: StudioModalBridge) {
     refreshCollabModal,
     openScriptConsole: () => scriptDialog.open(),
     openShortcuts: () => shortcutsDialog.open(),
-    openSettingsHub: () => settingsDialog.open(),
+    openSettingsHub: () => {
+      renderSettingsCat();
+      settingsDialog.open();
+    },
   };
 }
