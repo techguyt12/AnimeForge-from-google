@@ -15,8 +15,6 @@ svg.ico{width:16px;height:16px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 .danger:hover{background:rgba(240,116,130,.18);border-color:var(--red);color:var(--red)}
 .app{--timeline-height:214px;height:100%;width:100%;max-width:100vw;min-height:460px;display:grid;grid-template-rows:50px minmax(0,1fr) var(--timeline-height);overflow:hidden}
 body.timeline-compact .app{--timeline-height:146px}
-body.audio-strip-open .app{--timeline-height:312px}
-body.timeline-compact.audio-strip-open .app{--timeline-height:238px}
 body.focus-mode .app{--timeline-height:0px;grid-template-rows:minmax(0,1fr)}
 body.focus-mode .topbar,body.focus-mode .stagebar,body.focus-mode .context-bar,body.focus-mode .toolbar,body.focus-mode .inspector,body.focus-mode .timeline{display:none!important}
 body.focus-mode .workspace{grid-template-columns:minmax(0,1fr)!important}
@@ -230,7 +228,6 @@ body.theme-light .radial-ring{background:rgba(255,255,255,.95)}
 .small-action{font-size:11px;padding:5px 8px;border-radius:7px}
 .muted-note{font-size:10px;line-height:1.45;color:var(--muted)}
 .timeline{background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-rows:44px minmax(0,1fr) 24px;min-height:0}
-body.audio-strip-open .timeline{grid-template-rows:44px auto minmax(0,1fr) 24px}
 .audio-strip{display:flex;flex-direction:column;gap:5px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel2)}
 .audio-strip.hidden{display:none!important}
 .audio-track-tabs{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
@@ -338,11 +335,9 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
 .toolbar,.panel-heading,.inspector-tab{transition:all .28s cubic-bezier(0.16,1,0.3,1)}
 @media(max-height:620px) and (min-width:481px){
   .app{--timeline-height:142px;min-height:420px;grid-template-rows:46px minmax(0,1fr) var(--timeline-height)}
-  body.audio-strip-open .app{--timeline-height:224px}
   .toolbar{top:80px;bottom:10px;max-height:calc(100% - 90px)}
   .stage-area{padding:10px 12px 10px 66px}
   .timeline{grid-template-rows:40px minmax(0,1fr) 22px}
-  body.audio-strip-open .timeline{grid-template-rows:40px auto minmax(0,1fr) 22px}
   .timeline-ruler-row{min-height:48px}
   .frame-card{height:42px;grid-template-rows:23px 13px}
   .frame-select{height:23px}.frame-select canvas{height:23px}
@@ -353,7 +348,6 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
 @media(max-width:768px){
   .app{--timeline-height:196px;grid-template-rows:46px minmax(0,1fr) var(--timeline-height)}
   body.timeline-compact .app{--timeline-height:142px}
-  body.audio-strip-open .app{--timeline-height:292px}
   .brand-copy,.tool-bottom,.stage-hint{display:none}
   .onion-split,#focusModeBtn{display:none}
   body.af-nav-studio .brand{display:none}
@@ -380,7 +374,6 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
   .zoom-control button{padding:3px 5px}
   .zoom-control input,.zoom-control span{display:none}
   .timeline{grid-template-rows:auto minmax(0,1fr) 22px}
-  body.audio-strip-open .timeline{grid-template-rows:auto auto minmax(0,1fr) 22px}
   .audio-strip{padding:5px 8px}
   .audio-strip-row{flex-wrap:wrap;gap:5px}
   .timeline-waveform{min-width:130px;height:32px}
@@ -752,7 +745,6 @@ body[data-active-tool="rig"] .context-bar {
 @media (max-width: 768px) {
   .app { --timeline-height: 210px; grid-template-rows: 50px minmax(0, 1fr) var(--timeline-height); }
   body.timeline-compact .app { --timeline-height: 144px; }
-  body.audio-strip-open .app { --timeline-height: 292px; }
   body.af-nav-studio .topbar .brand { display: flex !important; }
   .brand-copy { display: none; }
   .topbar { min-height: 50px; padding-inline: 7px; gap: 4px; }
@@ -837,4 +829,50 @@ body[data-active-tool="rig"] .context-bar {
   #settingsMenuBtn { display: flex !important; }
   .toolbar:has(.tool-group[open]) { overflow: visible; }
   #specialistToolGroup .tool-group-popover { left: auto; right: 0; }
+}
+
+
+/* Audio controls float above the timeline; they never resize the canvas workspace. */
+.timeline {
+  position: relative;
+  z-index: 30;
+}
+.audio-strip {
+  position: absolute;
+  left: auto;
+  right: 316px;
+  bottom: calc(100% + 8px);
+  width: min(780px, calc(100vw - 380px));
+  max-width: calc(100% - 24px);
+  max-height: min(190px, calc(100vh - 120px));
+  overflow: auto;
+  z-index: 70;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.34);
+  backdrop-filter: blur(16px);
+}
+body.audio-strip-open .timeline {
+  grid-template-rows: 42px minmax(0, 1fr) 22px;
+}
+@media (max-width: 980px) and (min-width: 769px) {
+  .audio-strip {
+    right: 248px;
+    width: min(620px, calc(100vw - 272px));
+  }
+}
+@media (max-width: 768px) {
+  .audio-strip {
+    position: fixed;
+    top: 94px;
+    right: 8px;
+    bottom: auto;
+    left: auto;
+    width: calc(100vw - 16px);
+    max-width: 520px;
+    max-height: min(38vh, 230px);
+    z-index: 75;
+    padding: 7px 8px;
+  }
 }
