@@ -208,6 +208,25 @@ test("unreadable local recovery backups are kept unless the user deletes them", 
   expect(removed).toBeNull();
 });
 
+
+test("Studio presents a labelled primary rail and compact Stage controls", async ({ page }) => {
+  await page.goto("/?autostart=1");
+
+  await expect(page.locator('.toolbar [data-tool="pencil"] .tool-label')).toHaveText("Brush");
+  await expect(page.locator('.toolbar [data-tool="pencil"] svg.ico-solid')).toBeVisible();
+  await expect(page.locator('.toolbar [data-tool="eraser"] .tool-label')).toHaveText("Eraser");
+  await expect(page.locator('#shapeToolGroup summary .tool-label')).toHaveText("Shapes");
+  await expect(page.locator("#contextBar")).toBeHidden();
+  await expect(page.locator("#inspector")).toBeVisible();
+  await expect(page.locator("#settingsHubMenuBtn")).toBeVisible();
+  await expect(page.locator("#afStudioHomeBtn")).toBeVisible();
+
+  await page.locator("#stageViewBtn").click();
+  await expect(page.locator("#stageViewGroup #toggleXSheetBtn")).toBeVisible();
+  await expect(page.locator("#stageViewGroup .onion-split")).toBeVisible();
+  await expect(page.locator("#stageViewGroup #rotateAngleBtn")).toBeVisible();
+});
+
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
