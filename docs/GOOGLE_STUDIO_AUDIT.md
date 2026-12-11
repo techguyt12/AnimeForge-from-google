@@ -212,3 +212,12 @@ This audit is a source review, not an executed test report. No feature is marked
 ### Windows verification — user-run acceptance
 
 The user ran the final donor branch head `f2328c464be0ed10ec10135a725144e1beb74f01` locally on Windows using Bun and Playwright. Dependency installation, TypeScript, all 27 unit tests, production build, and all 20 browser/server tests passed. Unlike the Linux CI runner, this Windows browser exposed AAC WebCodecs support: the AAC-capable multi-track MP4 export-and-decode test executed and passed rather than being skipped. The long WebM timeline alignment test and the multi-track WebM decode test also passed. This is direct Windows browser evidence for AAC MP4 and WebM output, not yet Android/device evidence.
+
+
+## Sustained WebM A/V synchronization gate (2026-12-11)
+
+The WebM exporter now stops the recorder at the end of the frame loop's project-duration deadline. The previous extra frame request and two-frame wait extended the video tail after the audio timeline, which was incompatible with a strict sync target. The existing 10-second decoded-output test now requires the audio and video playback endpoints to differ by less than 20 ms; the Linux CI Chromium run passed this stricter test.
+
+An opt-in, real-time ten-minute browser acceptance test is available with `ANIMEFORGE_LONG_SYNC=1`. It captures a 600-second project at 12 fps, decodes the exported WebM audio, plays the video through to its actual endpoint at accelerated playback, and requires less than 20 ms difference between the decoded audio and video endpoints. The audible source is 240 seconds so its decoded mono buffer remains comfortably below the existing 96 MiB per-track ceiling; a zero-gain oscillator keeps the audio stream present through all 600 seconds. The test checks audible signal near the beginning, midpoint and end of that clip, and silence after the clip while the encoded track continues to project end.
+
+The ten-minute test is deliberately opt-in and is not executed by normal CI because it records for ten real minutes and uses materially more browser memory than the short regression. It has not yet been run on the user's Windows device. A passing short test establishes endpoint alignment over 10 seconds; it does not substitute for the ten-minute device result.
