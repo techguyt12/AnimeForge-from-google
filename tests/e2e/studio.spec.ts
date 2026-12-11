@@ -1082,19 +1082,19 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
   await page.locator("#toggleAudioStripBtn").click();
-  const importLongTrack = async (name: string, frequency: number) => {
+  const importLongTrack = async (name: string, frequency: number, durationSec: number) => {
     await page.locator("#audioFileInput").setInputFiles({
       name,
       mimeType: "audio/wav",
-      buffer: createTestWav(frequency, 190, 16_000),
+      buffer: createTestWav(frequency, durationSec, 16_000),
     });
     await expect(page.locator("#audioStatus")).toContainText(name, { timeout: 60_000 });
   };
-  await importLongTrack("ten-minute-sync-a.wav", 440);
+  // Keep the acceptance signal audible through the late timeline without
+  // exceeding the app's 2,000-frame clip-offset limit or decoded-audio budgets.
+  await importLongTrack("ten-minute-sync-a.wav", 440, 190);
   await page.locator("#audioTrackTabs .add-tab").click();
-  await importLongTrack("ten-minute-sync-b.wav", 660);
-  await page.locator("#audioTrackTabs .add-tab").click();
-  await importLongTrack("ten-minute-sync-c.wav", 880);
+  await importLongTrack("ten-minute-sync-b.wav", 660, 404);
 
   await page.evaluate(() => {
     const project = (window as any).animeforge.getProject();
@@ -1106,11 +1106,16 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
       return frame;
     });
     project.fps = 12;
+    if (project.audioTracks.length !== 2) {
+      throw new Error(`Expected two long-sync audio tracks, received ${project.audioTracks.length}.`);
+    }
     project.audioTracks = project.audioTracks.map((track: any, index: number) => ({
       ...track,
-      offsetFrames: index * 190 * 12,
+      // The app clamps track offsets to 2,000 frames. At 12 fps this is
+      // 166.667 seconds; the longer second source covers the late test points.
+      offsetFrames: index === 0 ? 0 : 2_000,
       trimStartSec: 0,
-      trimEndSec: 190,
+      trimEndSec: index === 0 ? 190 : 404,
       volume: 0.8,
       muted: false,
     }));
