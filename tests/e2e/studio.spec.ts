@@ -1802,8 +1802,9 @@ test("Focused workspace groups secondary tools, contextualizes Inspector setting
   // Scene settings open conservatively, exposing only frame essentials by default.
   await page.locator('#inspector [data-tab="scene"]').click();
   await expect(page.locator('#tabScene [data-scene-section="frame"]')).not.toHaveClass(/collapsed/);
-  await expect(page.locator('#tabScene [data-scene-section="audio"]')).toHaveClass(/collapsed/);
-  await expect(page.locator('#tabScene [data-scene-section="rig"]')).toHaveClass(/collapsed/);
+  for (const section of ["camera", "rig", "audio", "reference"]) {
+    await expect(page.locator(`#tabScene [data-scene-section="${section}"]`)).toHaveClass(/collapsed/);
+  }
 
   // Audio editing actions live in the Timeline strip; Inspector stays focused on preview and mouth pose.
   await page.locator('#tabScene [data-scene-section="audio"] .section-toggle').click();
