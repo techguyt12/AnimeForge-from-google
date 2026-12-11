@@ -43,3 +43,28 @@ test("Studio can return to Home and resume without reloading the project", async
   await expect(page.locator(".app")).toBeHidden();
   await expect(page.locator("#afCurrentProjectName")).toContainText("Untitled animation");
 });
+
+test("Home, project setup and story planning fit a phone viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Bring your ideas to life." })).toBeVisible();
+
+  const homeOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(homeOverflow).toBe(false);
+
+  await page.locator('#animeforgeNavigation [data-route="project"]').first().click();
+  await expect(page.getByRole("heading", { name: "Create a project" })).toBeVisible();
+  const projectOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(projectOverflow).toBe(false);
+
+  await page.locator('#animeforgeNavigation [data-route="story"]').first().click();
+  await expect(page.locator("#afStoryPrompt")).toBeVisible();
+  const storyOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(storyOverflow).toBe(false);
+});
