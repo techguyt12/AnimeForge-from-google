@@ -551,6 +551,61 @@ test("late microphone permission from a replaced project cannot reset a newer re
   await expect(recordButton).toHaveText("■ Stop");
 });
 
+
+test("Opening Audio controls does not move or resize the canvas and timeline", async ({ page }) => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 344, height: 882 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/?autostart=1");
+
+    const geometry = async () => page.evaluate(() => {
+      const rect = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Missing ${selector}`);
+        const box = element.getBoundingClientRect();
+        return {
+          x: box.x, y: box.y, width: box.width, height: box.height,
+          right: box.right, bottom: box.bottom,
+        };
+      };
+      return {
+        stage: rect("#stageArea"),
+        canvas: rect("#canvasWrap"),
+        timeline: rect(".timeline"),
+        frames: rect("#framesStrip"),
+      };
+    });
+
+    const before = await geometry();
+    const audioButton = page.locator("#toggleAudioStripBtn");
+    await audioButton.click();
+
+    await expect(page.locator("#audioTrackStrip")).toBeVisible();
+    await expect(audioButton).toHaveAttribute("aria-expanded", "true");
+    const after = await geometry();
+
+    for (const key of ["stage", "canvas", "timeline", "frames"] as const) {
+      expect(after[key].x).toBeCloseTo(before[key].x, 0);
+      expect(after[key].y).toBeCloseTo(before[key].y, 0);
+      expect(after[key].width).toBeCloseTo(before[key].width, 0);
+      expect(after[key].height).toBeCloseTo(before[key].height, 0);
+    }
+
+    const panel = await page.locator("#audioTrackStrip").boundingBox();
+    expect(panel).not.toBeNull();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.right).toBeLessThanOrEqual(viewport.width + 1);
+    expect(panel!.y).toBeGreaterThanOrEqual(0);
+    expect(panel!.bottom).toBeLessThanOrEqual(viewport.height + 1);
+
+    await audioButton.click();
+    await expect(page.locator("#audioTrackStrip")).toBeHidden();
+    await expect(audioButton).toHaveAttribute("aria-expanded", "false");
+  }
+});
+
 test("audio import reports IndexedDB quota failure without replacing existing media", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
