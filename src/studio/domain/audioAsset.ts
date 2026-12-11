@@ -15,7 +15,15 @@ export const MAX_AUDIO_ASSET_BYTES = 64 * 1024 * 1024;
 
 const ASSET_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
-const MIME_TYPE_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
+const MIME_TYPE_ESSENCE_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
+const MIME_PARAMETER_PATTERN = /^\s*[a-z0-9][a-z0-9!#$&^_.+-]*\s*=\s*(?:"[^"\r\n]*"|[^;\s"=][^;\r\n]*)\s*$/i;
+
+function isValidMimeType(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 256) return false;
+  const [essence, ...parameters] = value.split(";");
+  return MIME_TYPE_ESSENCE_PATTERN.test(essence.trim()) &&
+    parameters.every((parameter) => MIME_PARAMETER_PATTERN.test(parameter));
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -51,8 +59,9 @@ export function parseAudioAssetRecord(value: unknown): AudioAssetRecord | null {
   } = value;
 
   if (typeof assetId !== "string" || !ASSET_ID_PATTERN.test(assetId)) return null;
-  if (typeof name !== "string" || !name.trim() || name.length > 180) return null;
-  if (typeof mimeType !== "string" || !MIME_TYPE_PATTERN.test(mimeType)) return null;
+  if (typeof name !== "string" || name.length > 180) return null;
+  const normalizedName = name.trim() ? name : "audio";
+  if (!isValidMimeType(mimeType)) return null;
   if (
     typeof size !== "number" ||
     !Number.isSafeInteger(size) ||
@@ -69,7 +78,7 @@ export function parseAudioAssetRecord(value: unknown): AudioAssetRecord | null {
   // additional properties from the untrusted stored value.
   return {
     assetId,
-    name,
+    name: normalizedName,
     mimeType,
     size,
     sha256,
