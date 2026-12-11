@@ -401,3 +401,29 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
   .top-menus{gap:2px}
   .top-menus .menu-btn,#saveProjectBtn{padding:4px 4px!important;font-size:9.5px!important;min-height:32px}
 }
+
+/* Compact the folded-phone timeline header into two balanced rows. */
+@media(max-width:380px){
+  .timeline-head{
+    gap:3px;
+    padding:4px 6px;
+    align-content:start;
+  }
+  .timeline-head button{
+    min-height:28px;
+    padding:3px 5px;
+    font-size:9.5px;
+  }
+  .timeline-head strong{order:0}
+  #playBtn{order:1}
+  #previousFrameBtn{order:2}
+  #nextFrameBtn{order:3}
+  #loopBtn{order:4}
+  #addFrameBtn{order:5}
+  #toggleAudioStripBtn{order:6}
+  #loopInBtn{order:7}
+  #loopOutBtn{order:8}
+  #duplicateFrameBtn{order:9}
+  #clearFrameBtn{order:10}
+  #deleteFrameBtn{order:11}
+}
