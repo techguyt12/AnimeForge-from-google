@@ -9,7 +9,7 @@ export interface AudioAssetRecord {
   blob: Blob;
 }
 
-export type NewAudioAsset = AudioAssetRecord;
+export interface NewAudioAsset extends AudioAssetRecord {}
 
 export const MAX_AUDIO_ASSET_BYTES = 64 * 1024 * 1024;
 
