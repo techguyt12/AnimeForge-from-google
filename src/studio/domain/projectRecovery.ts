@@ -86,7 +86,7 @@ export function parseRecoveryStatusRecord(
     ) {
       return null;
     }
-    return value as RecoveryStatusRecord;
+    return value as unknown as RecoveryStatusRecord;
   } catch {
     return null;
   }
