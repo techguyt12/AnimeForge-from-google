@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {
   PROJECT_SCHEMA,
   PROJECT_VERSION,
-} from "./constants";
-import type { StudioProjectDocument } from "./project";
-import { validateStudioProject } from "./projectValidation";
+} from "./domain/constants";
+import type { StudioProjectDocument } from "./domain/project";
+import { validateStudioProject } from "./domain/projectValidation";
 
 function validProject(): StudioProjectDocument {
   return {
