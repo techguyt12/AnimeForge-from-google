@@ -68,3 +68,24 @@ test("Home, project setup and story planning fit a phone viewport", async ({ pag
   );
   expect(storyOverflow).toBe(false);
 });
+
+test("Home recent projects are populated from the local Project Library", async ({ page }) => {
+  await page.goto("/?autostart=1");
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#libraryBtn").click();
+  await expect(page.locator("#libraryModal.open")).toBeVisible();
+  await page.locator("#libraryModal").getByRole("button", { name: "Save Current Project" }).click();
+  await expect(page.locator("#libraryModal")).toContainText("Bouncing ball · editable sample");
+  await page.locator("#libraryModal .af-dialog-head button").click();
+
+  await page.locator("#afStudioHomeBtn").click();
+  const recentCard = page.locator("#afRecentProjects .af-nav-recent-card").filter({
+    hasText: "Bouncing ball · editable sample",
+  });
+  await expect(recentCard).toBeVisible();
+  await expect(recentCard.getByRole("button", { name: "Open" })).toBeVisible();
+});
