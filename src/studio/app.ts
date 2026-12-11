@@ -4583,6 +4583,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
 
   appNavigation = createStudioNavigation({
     getProject: () => project,
+    setWorkspacePreset: (preset) => applyWorkspacePreset(preset, true, true),
     openNewProjectWizard: () => $("newProjectBtn").click(),
     openSampleProject: () => $("sampleProjectBtn").click(),
     openProjectFile: () => $("openProjectInput").click(),
