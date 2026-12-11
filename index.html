@@ -277,8 +277,8 @@
               <div class="field"><label for="canvasBackground">Paper colour</label><input id="canvasBackground" type="color" value="#ffffff"></div>
             </div>
           </div>
-          <div class="section" data-scene-section="camera">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>2.5D Multiplane Camera</span><span class="chev" aria-hidden="true">▾</span></button></div>
+          <div class="section collapsed" data-scene-section="camera">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>2.5D Multiplane Camera</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <div class="field"><label for="camX">Pan X</label><input id="camX" type="range" min="-480" max="480" value="0"><output id="camXOut">0</output></div>
               <div class="field"><label for="camY">Pan Y</label><input id="camY" type="range" min="-270" max="270" value="0"><output id="camYOut">0</output></div>
@@ -288,15 +288,15 @@
               <div class="layer-controls"><button id="setCamKeyBtn" type="button" class="small-action">Set Keyframe</button><button id="clearCamKeyBtn" type="button" class="small-action danger">Clear Key</button></div>
             </div>
           </div>
-          <div class="section" data-scene-section="rig">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>2D IK Character Rig</span><span class="chev" aria-hidden="true">▾</span></button></div>
+          <div class="section collapsed" data-scene-section="rig">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>2D IK Character Rig</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <div class="layer-controls"><button id="toggleRigBtn" type="button" class="small-action">Toggle Rig</button><button id="mirrorRigBtn" type="button" class="small-action">Mirror</button><button id="copyRigAllBtn" type="button" class="small-action">Copy All</button><button id="resetRigBtn" class="small-action">Reset</button></div>
               <div class="field"><label for="rigSpringToggle">Spring scarf physics</label><input id="rigSpringToggle" type="checkbox" checked></div>
             </div>
           </div>
-          <div class="section" data-scene-section="audio">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>Audio Preview &amp; Mouth Pose</span><span class="chev" aria-hidden="true">▾</span></button></div>
+          <div class="section collapsed" data-scene-section="audio">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>Audio Preview &amp; Mouth Pose</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <input id="audioFileInput" type="file" accept="audio/*" class="hidden" aria-label="Import audio track">
               <div id="audioStatus" class="muted-note">No audio track loaded.</div>
@@ -306,8 +306,8 @@
               <p class="muted-note">Import, record, mute, trim and run Auto Lip-Sync from the Timeline Audio strip.</p>
             </div>
           </div>
-          <div class="section" data-scene-section="reference">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>Reference Guides</span><span class="chev" aria-hidden="true">▾</span></button><button id="importReferenceBtn" class="small-action">＋ Import</button></div>
+          <div class="section collapsed" data-scene-section="reference">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>Reference Guides</span><span class="chev" aria-hidden="true">▾</span></button><button id="importReferenceBtn" class="small-action">＋ Import</button></div>
             <div class="section-body">
               <input id="referenceFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" aria-label="Import reference image">
               <div id="referenceList" class="layer-list"></div>
