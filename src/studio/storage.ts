@@ -96,7 +96,7 @@ export async function createAudioAsset(
   const now = new Date().toISOString();
   return {
     assetId,
-    name: (name || "audio").slice(0, 180),
+    name: (name.trim() || "audio").slice(0, 180),
     mimeType: blob.type || "application/octet-stream",
     size: blob.size,
     sha256: await sha256Blob(blob),
