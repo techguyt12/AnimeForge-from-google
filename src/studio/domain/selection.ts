@@ -5,6 +5,16 @@ export interface StrokeHitLayer {
   readonly strokes: readonly StudioStroke[];
 }
 
+/** Related timeline and drawing selection values held by the Studio controller. */
+export interface StudioSelectionState {
+  currentFrame: number;
+  selectedFrameIndices: Set<number>;
+  lastSelectedFrame: number;
+  selectedLayerId: string;
+  selectedStrokeIndex: number;
+  selectedStrokeIndices: number[];
+}
+
 /** Combine the bounds of the indexed strokes for the current selection. */
 export function selectionBounds(
   layer: StrokeHitLayer | null | undefined,

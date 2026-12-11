@@ -32,8 +32,30 @@ export interface StrokeBounds {
   h: number;
 }
 
+export type StudioStrokeTool =
+  | "pencil"
+  | "eraser"
+  | "line"
+  | "rectangle"
+  | "ellipse"
+  | "fill"
+  | "text"
+  | "wand";
+
+export type StrokeBrushStyle =
+  | "pencil"
+  | "ink"
+  | "marker"
+  | "charcoal"
+  | "airbrush"
+  | "calligraphy"
+  | "smudge";
+
+export type StrokeFillType = "solid" | "gradient";
+export type StrokeGradientDirection = "horizontal" | "vertical" | "diagonal";
+
 export interface StudioStroke {
-  tool: string;
+  tool: StudioStrokeTool;
   color?: string;
   size?: number;
   opacity?: number;
@@ -43,15 +65,16 @@ export interface StudioStroke {
   fontSize?: number;
   fontFamily?: "sans" | "serif" | "mono" | "display";
   fontWeight?: "400" | "700";
-  brushStyle?: string;
+  brushStyle?: StrokeBrushStyle;
   stabilizer?: number;
   filled?: boolean;
   fillColor?: string;
-  fillType?: string;
+  fillType?: StrokeFillType;
   fillEndColor?: string;
-  gradientDirection?: string;
+  gradientDirection?: StrokeGradientDirection;
   fillImageDataUrl?: string;
-  fillBounds?: { x: number; y: number; w: number; h: number };
+  fillBounds?: StrokeBounds;
+  respectAlphaLock?: boolean;
   points: StrokePoint[];
 }
 

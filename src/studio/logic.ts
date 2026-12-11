@@ -5,3 +5,4 @@ export * from "./domain/animation";
 export * from "./domain/audioAnalysis";
 export * from "./domain/exportHelpers";
 export * from "./domain/selection";
+export * from "./domain/project";
