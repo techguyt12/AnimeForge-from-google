@@ -11,6 +11,7 @@ test("resolveWorkspacePreset maps default and unknown names to Animation preset"
   assert.equal(resolveWorkspacePreset("").id, "animation");
   assert.equal(resolveWorkspacePreset("nonexistent").id, "animation");
   assert.equal(resolveWorkspacePreset(null).id, "animation");
+  assert.deepEqual(resolveWorkspacePreset("animation").expandedSceneSections, ["frame"]);
 });
 
 test("resolveWorkspacePreset finds each named preset cleanly", () => {
