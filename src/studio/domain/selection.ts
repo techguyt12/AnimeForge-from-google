@@ -1,8 +1,27 @@
-import type { StrokePoint, StudioStroke } from "./constants";
+import type { StrokeBounds, StrokePoint, StudioStroke } from "./constants";
 import { strokeBounds } from "./geometry";
 
 export interface StrokeHitLayer {
   readonly strokes: readonly StudioStroke[];
+}
+
+/** Combine the bounds of the indexed strokes for the current selection. */
+export function selectionBounds(
+  layer: StrokeHitLayer | null | undefined,
+  indices: readonly number[]
+): StrokeBounds | null {
+  if (!layer || !indices.length) return null;
+
+  const boxes = indices
+    .map((index) => strokeBounds(layer.strokes[index]))
+    .filter((bounds): bounds is StrokeBounds => bounds !== null);
+  if (!boxes.length) return null;
+
+  const x = Math.min(...boxes.map((bounds) => bounds.x));
+  const y = Math.min(...boxes.map((bounds) => bounds.y));
+  const right = Math.max(...boxes.map((bounds) => bounds.x + bounds.w));
+  const bottom = Math.max(...boxes.map((bounds) => bounds.y + bounds.h));
+  return { x, y, w: right - x, h: bottom - y };
 }
 
 /**
