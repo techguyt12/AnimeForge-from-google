@@ -86,6 +86,8 @@ Do not simply raise a version number or copy objects between apps. First define 
 ## Recommended implementation order
 
 1. **Finish donor repair baseline.** Keep frozen-lockfile CI, utility tests, production browser smoke, project round-trip, MP4 output, and local WebSocket origin tests green. Add focused tests for server AI response validation and other donor UI workflows before claiming those features complete.
+
+   The donor baseline now also has a decoded-output WebM alignment test for a 10-second project whose final audible clip ends before the video: a zero-gain timeline source keeps the audio track present through project end, and the test verifies playback-end alignment plus silence outside the clip. This is short-duration coverage, not proof of 10-minute drift behavior.
 2. **Design and implement portable media assets.** Package, restore, relink and test audio assets in the donor. Test at least two tracks, offsets, trims, reload, export, missing-media behavior and package transfer.
 3. **Agree the shared project schema.** Define versioning/migrations and preserve fixtures from both repos. This is the bridge between the prototype and the main Studio.
 4. **Port camera and rigging in separate changes.** Keep the main timeline and rendering architecture; test editing, playback, undo/redo, import/export and migration.
