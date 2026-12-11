@@ -58,7 +58,6 @@ test("normalizer applies legacy defaults without replacing the project object", 
   assert.deepEqual(normalized.frames[0].layers[0], {
     id: "layer-1",
     name: "Drawing",
-    visible: undefined,
     locked: false,
     alphaLock: false,
     clipToBelow: false,
@@ -143,12 +142,9 @@ test("normalizer migrates the legacy single audio item into the track list", () 
 });
 
 test("normalizer replaces malformed optional collections with empty arrays", () => {
-  const raw = legacyProject() as StudioProjectInput & {
-    groups: unknown;
-    references: unknown;
-  };
-  raw.groups = "not-an-array";
-  raw.references = null;
+  const raw = legacyProject();
+  (raw as unknown as { groups: unknown }).groups = "not-an-array";
+  (raw as unknown as { references: unknown }).references = null;
 
   const normalized = normalizeStudioProject(raw, () => "unused");
 
