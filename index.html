@@ -4730,6 +4730,10 @@ import {
       loadNormalizedProject(data);
       toast(`Opened "${project.name}" from your Project Library`);
     },
+    onLeaveStudio: () => {
+      if (playing) stopPlayback();
+      stopPlaybackAudio();
+    },
     toast,
   });
 
