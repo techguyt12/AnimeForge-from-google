@@ -1066,7 +1066,10 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
     process.env.ANIMEFORGE_LONG_SYNC !== "1",
     "Set ANIMEFORGE_LONG_SYNC=1 to run the ten-minute real-time device acceptance test."
   );
-  test.setTimeout(14 * 60 * 1000);
+  // The export itself is real-time (10 minutes). Leave room for browser demux/decode
+  // and the accelerated endpoint measurement, while giving each analysis phase a
+  // bounded timeout and its own diagnostic output.
+  test.setTimeout(20 * 60 * 1000);
 
   await page.goto("/");
   const codecSupport = await page.evaluate(() => {
@@ -1115,24 +1118,38 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   });
 
   await page.locator("#exportMenuBtn").click();
-  const downloadPromise = page.waitForEvent("download", { timeout: 11 * 60 * 1000 });
+  const downloadPromise = page.waitForEvent("download", { timeout: 13 * 60 * 1000 });
   await page.locator("#exportVideoBtn").click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\.webm$/);
-  const filePath = await download.path();
-  expect(filePath).not.toBeNull();
+  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+
+  // Keep the actual export as a test artifact even if later browser analysis fails.
+  const filePath = test.info().outputPath("ten-minute-sync-acceptance.webm");
+  await download.saveAs(filePath);
+  console.log(`[long-sync] export downloaded and preserved: ${filePath}`);
 
   await page.route("**/ten-minute-sync-acceptance.webm", async (route) => {
-    await route.fulfill({ path: filePath!, contentType: "video/webm" });
+    await route.fulfill({ path: filePath, contentType: "video/webm" });
   });
 
-  const timing = await page.evaluate(async () => {
+  page.on("console", (message) => {
+    const text = message.text();
+    if (message.type() === "log" && text.startsWith("[long-sync]")) console.log(text);
+  });
+
+  const audioTiming = await page.evaluate(async () => {
+    const log = (message: string) => console.log(`[long-sync] ${message}`);
+    log("audio analysis: fetching exported WebM");
     const response = await fetch("/ten-minute-sync-acceptance.webm");
-    if (!response.ok) throw new Error("Could not load the exported WebM for timing analysis.");
+    if (!response.ok) throw new Error("Could not load the exported WebM for audio analysis.");
     const blob = await response.blob();
+    log(`audio analysis: fetched ${blob.size} bytes; starting Opus decode`);
+
     const context = new AudioContext({ sampleRate: 16_000 });
     try {
+      const decodeStarted = performance.now();
       const audio = await context.decodeAudioData(await blob.arrayBuffer());
+      log(`audio analysis: decode completed in ${((performance.now() - decodeStarted) / 1000).toFixed(1)} s; duration=${audio.duration.toFixed(3)} s`);
       const channel = audio.getChannelData(0);
       const rms = (startSec: number, endSec: number) => {
         const start = Math.max(0, Math.floor(startSec * audio.sampleRate));
@@ -1142,22 +1159,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
         return Math.sqrt(sum / Math.max(1, end - start));
       };
 
-      const url = URL.createObjectURL(blob);
-      const video = document.createElement("video");
-      video.preload = "auto";
-      video.muted = true;
-      video.playbackRate = 16;
-      video.src = url;
-      // MediaRecorder WebM may not contain a finite Duration metadata field.
-      // Fast playback to the ended event measures the actual video endpoint.
-      const videoDuration = await new Promise<number>((resolve, reject) => {
-        video.onended = () => resolve(video.currentTime);
-        video.onerror = () => reject(new Error("Could not play the exported ten-minute WebM."));
-        video.onloadedmetadata = () => { void video.play().catch(reject); };
-      });
-
       return {
-        videoDuration,
         audioDuration: audio.duration,
         startRms: rms(2, 3),
         middleRms: rms(200, 201),
@@ -1170,7 +1172,62 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
     }
   });
 
+  const videoTiming = await page.evaluate(async () => {
+    const log = (message: string) => console.log(`[long-sync] video analysis: ${message}`);
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playbackRate = 16;
+
+    const videoDuration = await new Promise<number>((resolve, reject) => {
+      const timeout = window.setTimeout(() => {
+        reject(new Error(
+          `Video endpoint analysis timed out after 5 minutes; currentTime=${video.currentTime.toFixed(3)}, ` +
+          `readyState=${video.readyState}, networkState=${video.networkState}, playbackRate=${video.playbackRate}.`
+        ));
+      }, 5 * 60 * 1000);
+
+      const fail = (error: Error) => {
+        window.clearTimeout(timeout);
+        reject(error);
+      };
+
+      video.addEventListener("loadedmetadata", () => {
+        log(`metadata loaded; duration metadata=${video.duration}, playbackRate=${video.playbackRate}`);
+        void video.play().catch((error: unknown) => {
+          fail(error instanceof Error ? error : new Error(String(error)));
+        });
+      }, { once: true });
+      video.addEventListener("playing", () => log("playback started"), { once: true });
+      video.addEventListener("waiting", () => log(`waiting for data at ${video.currentTime.toFixed(3)} s`));
+      video.addEventListener("stalled", () => log(`media stalled at ${video.currentTime.toFixed(3)} s`));
+      video.addEventListener("error", () => {
+        fail(new Error(`Could not play exported ten-minute WebM; media error code=${video.error?.code ?? "unknown"}.`));
+      }, { once: true });
+      video.addEventListener("ended", () => {
+        window.clearTimeout(timeout);
+        log(`playback ended at ${video.currentTime.toFixed(3)} s`);
+        resolve(video.currentTime);
+      }, { once: true });
+      video.src = "/ten-minute-sync-acceptance.webm";
+      video.load();
+    });
+
+    return { videoDuration };
+  });
+
+  const timing = { ...audioTiming, ...videoTiming };
   const driftMs = Math.abs(timing.videoDuration - timing.audioDuration) * 1000;
+  console.log(`[long-sync] measured endpoints: ${JSON.stringify({
+    videoDuration: timing.videoDuration,
+    audioDuration: timing.audioDuration,
+    driftMs,
+    startRms: timing.startRms,
+    middleRms: timing.middleRms,
+    lateRms: timing.lateRms,
+    endRms: timing.endRms,
+    afterClipRms: timing.afterClipRms,
+  })}`);
   expect(timing.videoDuration).toBeGreaterThan(599.5);
   expect(timing.audioDuration).toBeGreaterThan(599.5);
   expect(driftMs, `Ten-minute WebM A/V drift was ${driftMs.toFixed(2)} ms.`).toBeLessThan(20);
