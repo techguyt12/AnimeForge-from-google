@@ -49,6 +49,7 @@ import {
   hexToHsv,
   hexToRgba,
   rgbToHex,
+  clampRadialPosition,
   resolveRadialSelection,
 } from "./uiHelpers.ts";
 import {
@@ -533,6 +534,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   document.querySelectorAll(".inspector-tab").forEach(btn=>btn.addEventListener("click",()=>setInspectorTab(btn.dataset.tab)));
   function setTool(tool){
     activeTool=tool;
+    if(radialPaletteOpen)syncRadialPaletteState();
     document.querySelectorAll(".tool[data-tool]").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));
     $("toolName").textContent=({pencil:"Brush",eraser:"Eraser",bucket:"Paint Bucket",select:"Select",lasso:"Lasso",wand:"Magic Wand",eyedropper:"Eyedropper",pan:"Pan",line:"Line",rectangle:"Rectangle",ellipse:"Ellipse",text:"Text",reference:"Reference",rig:"2D IK Rig"})[tool]||tool;
     $("canvasWrap").classList.toggle("pan-ready",tool==="pan"||spaceDown);
@@ -1844,8 +1846,13 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   if(typeof ResizeObserver!=="undefined"&&$("timelineWaveformCanvas")){
     new ResizeObserver(()=>{if(audioStripOpen)drawAudioWaveform();}).observe($("timelineWaveformCanvas"));
   }
-  function renderMeta(){$("moveFrameLeftBtn").disabled=currentFrame<=0;$("moveFrameRightBtn").disabled=currentFrame>=project.frames.length-1;$("currentFrameLabel").textContent=`${currentFrame+1} / ${project.frames.length}`;const total=project.frames.reduce((n,f)=>n+(f.duration||1),0);const seconds=total/project.fps;$("durationLabel").textContent=`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,"0")}`;$("canvasInfo").textContent=`${W} × ${H} · ${project.fps} FPS`;if(document.activeElement!==$("frameExposure"))$("frameExposure").value=String(project.frames[currentFrame].duration||1);$("frameHoldLabel").textContent=selectedFrameIndices.size>1?"Hold ("+selectedFrameIndices.size+" selected)":"Hold";const scrubber=$("frameScrubber");if(scrubber){scrubber.max=String(Math.max(0,project.frames.length-1));scrubber.value=String(currentFrame);scrubber.disabled=project.frames.length<2;}}
-  function renderAll(){renderStage();renderFramesStrip();renderXSheet();renderLayers();renderSceneInspectorControls();renderReferences();renderMeta();renderSwatches();renderBrushPreview();if(typeof renderContextBar==="function")renderContextBar();if(typeof renderInspectorContext==="function")renderInspectorContext();if(typeof updateQuickstartVisibility==="function")updateQuickstartVisibility();if(document.activeElement!==$("canvasBackground"))$("canvasBackground").value=project.canvas.background||"#ffffff";$("playBtn").textContent=playing?"Ⅱ Pause":"▶ Play";if($("mobPlayBtn"))$("mobPlayBtn").textContent=playing?"Ⅱ":"▶";updateUndoButtons();}
+  function syncFocusHud(){
+    if($("focusFrameBadge"))$("focusFrameBadge").textContent=`${currentFrame+1} / ${project.frames.length}`;
+    if($("focusPlayBtn"))$("focusPlayBtn").textContent=playing?"Ⅱ Pause":"▶ Play";
+    if($("focusOnionBtn"))$("focusOnionBtn").classList.toggle("toggle-on",onion);
+  }
+  function renderMeta(){$("moveFrameLeftBtn").disabled=currentFrame<=0;$("moveFrameRightBtn").disabled=currentFrame>=project.frames.length-1;$("currentFrameLabel").textContent=`${currentFrame+1} / ${project.frames.length}`;const total=project.frames.reduce((n,f)=>n+(f.duration||1),0);const seconds=total/project.fps;$("durationLabel").textContent=`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,"0")}`;$("canvasInfo").textContent=`${W} × ${H} · ${project.fps} FPS`;if(document.activeElement!==$("frameExposure"))$("frameExposure").value=String(project.frames[currentFrame].duration||1);$("frameHoldLabel").textContent=selectedFrameIndices.size>1?"Hold ("+selectedFrameIndices.size+" selected)":"Hold";const scrubber=$("frameScrubber");if(scrubber){scrubber.max=String(Math.max(0,project.frames.length-1));scrubber.value=String(currentFrame);scrubber.disabled=project.frames.length<2;}syncFocusHud();}
+  function renderAll(){renderStage();renderFramesStrip();renderXSheet();renderLayers();renderSceneInspectorControls();renderReferences();renderMeta();renderSwatches();renderBrushPreview();if(typeof renderContextBar==="function")renderContextBar();if(typeof renderInspectorContext==="function")renderInspectorContext();if(typeof updateQuickstartVisibility==="function")updateQuickstartVisibility();if(document.activeElement!==$("canvasBackground"))$("canvasBackground").value=project.canvas.background||"#ffffff";$("playBtn").textContent=playing?"Ⅱ Pause":"▶ Play";if($("mobPlayBtn"))$("mobPlayBtn").textContent=playing?"Ⅱ":"▶";syncFocusHud();updateUndoButtons();}
 
   function addFrame(duplicate=false){if(playing)stopPlayback();normalizeFrameSelection();if(project.frames.length>=MAX_FRAMES){toast("This project is limited to "+MAX_FRAMES+" frames in this version");return false;}if(typeof dismissQuickstart==="function")dismissQuickstart();snapshot();const current=project.frames[currentFrame];let next;if(duplicate)next=clone(current);else next=emptyFrame(current.layers);project.frames.splice(currentFrame+1,0,next);currentFrame++;selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);markDirty();renderAll();toast(duplicate?"Frame duplicated":"Blank frame added");return true;}
   function moveFrame(from,to){if(playing)stopPlayback();normalizeFrameSelection();if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=project.frames.length||to>=project.frames.length||from===to)return false;snapshot();const [frame]=project.frames.splice(from,1);project.frames.splice(to,0,frame);currentFrame=to;selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);markDirty(false,false);renderAll();toast(`Frame moved to position ${to+1}`);return true;}
@@ -2449,13 +2456,29 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     $("canvasWrap").classList.toggle("view-flipped",viewFlipped);
     if($("flipViewBtn")){$("flipViewBtn").classList.toggle("toggle-on",viewFlipped);$("flipViewBtn").textContent=viewFlipped?"Flip: ON":"Flip View";}
     if(typeof renderContextBar==="function")renderContextBar();
+    if(radialPaletteOpen)syncRadialPaletteState();
     toast(viewFlipped?"View flipped horizontally":"View reset");
   }
   function toggleFocusMode(force){
     focusMode=typeof force==="boolean"?force:!focusMode;
     document.body.classList.toggle("focus-mode",focusMode);
     if($("focusModeBtn"))$("focusModeBtn").classList.toggle("toggle-on",focusMode);
+    syncFocusHud();
     if(typeof renderContextBar==="function")renderContextBar();
+    requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
+  }
+  let topbarCollapsed=false;
+  function toggleTopbar(force){
+    topbarCollapsed=typeof force==="boolean"?force:!topbarCollapsed;
+    document.body.classList.toggle("topbar-collapsed",topbarCollapsed);
+    if($("toggleTopbarBtn")){$("toggleTopbarBtn").textContent=window.innerWidth<=380?(topbarCollapsed?"Show":"Top"):(topbarCollapsed?"▼ Show Top Bar":"▲ Top Bar");$("toggleTopbarBtn").classList.toggle("toggle-on",topbarCollapsed);}
+    requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
+  }
+  let timelineCollapsed=false;
+  function toggleTimelineCollapse(force){
+    timelineCollapsed=typeof force==="boolean"?force:!timelineCollapsed;
+    document.body.classList.toggle("timeline-collapsed",timelineCollapsed);
+    if($("toggleTimelineCollapseBtn")){$("toggleTimelineCollapseBtn").textContent=timelineCollapsed?"▲ Timeline":"▼ Timeline";$("toggleTimelineCollapseBtn").classList.toggle("toggle-on",timelineCollapsed);}
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
   function closeAllPopovers(){
@@ -2532,6 +2555,24 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     bar.innerHTML="";
     const title=({pencil:"Brush",eraser:"Eraser",bucket:"Paint Bucket",select:"Select",lasso:"Lasso",wand:"Magic Wand",eyedropper:"Eyedropper",pan:"Pan",line:"Line",rectangle:"Rectangle",ellipse:"Ellipse",text:"Text",reference:"Reference",rig:"IK Rig"})[activeTool]||activeTool;
     const tag=document.createElement("span");tag.className="ctx-label";tag.textContent=title;bar.append(tag);
+    const curHex=$("colorInput")?.value||"#202832";
+    const colBtn=document.createElement("button");colBtn.type="button";colBtn.className="ctx-color-btn";colBtn.style.background=curHex;colBtn.title=`Active colour ${curHex}`;colBtn.setAttribute("aria-label","Change brush colour");
+    colBtn.onclick=()=>$("colorInput")?.click();
+    bar.append(colBtn);
+    if(activeTool==="pencil"||activeTool==="eraser"){
+      const preSel=document.createElement("select");preSel.className="ctx-preset-select";preSel.setAttribute("aria-label","Brush preset");
+      for(const [val,lbl] of [["pencil","Pencil"],["ink","Ink"],["marker","Marker"],["charcoal","Charcoal"],["airbrush","Airbrush"],["nib","Nib"],["smudge","Smudge"]]){
+        const opt=document.createElement("option");opt.value=val;opt.textContent=lbl;
+        if(($("brushPreset")?.value||"pencil")===val)opt.selected=true;
+        preSel.append(opt);
+      }
+      preSel.onchange=()=>{if($("brushPreset")){$("brushPreset").value=preSel.value;syncPresetPills();}if(activeTool==="eraser")setTool("pencil");};
+      const eraBtn=document.createElement("button");eraBtn.type="button";eraBtn.textContent="Eraser (E)";eraBtn.title="Toggle Eraser mode (E)";
+      if(activeTool==="eraser")eraBtn.classList.add("toggle-on");
+      eraBtn.onclick=()=>toggleEraser();
+      bar.append(preSel,eraBtn);
+    }
+    const sep=document.createElement("span");sep.className="ctx-sep";bar.append(sep);
     if(activeTool==="pencil"||activeTool==="eraser"||activeTool==="line"||activeTool==="rectangle"||activeTool==="ellipse"){
       const szDown=document.createElement("button");szDown.type="button";szDown.textContent="−";szDown.title="Decrease size ([)";szDown.onclick=()=>adjustBrushSize(-2);
       const szOut=document.createElement("span");szOut.className="ctx-val";szOut.textContent=($("sizeInput")?.value||5)+"px";
@@ -2634,6 +2675,12 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       const bExit=document.createElement("button");bExit.type="button";bExit.className="primary";bExit.textContent="Exit Focus (Tab)";bExit.onclick=()=>toggleFocusMode(false);
       bar.append(bExit);
     }
+    if(window.innerWidth>768){
+      const sp=document.createElement("span");sp.className="ctx-spacer";bar.append(sp);
+      const bFlipQuick=document.createElement("button");bFlipQuick.type="button";bFlipQuick.textContent=viewFlipped?"Flip: ON":"Flip (F)";bFlipQuick.title="Mirror canvas horizontally (F)";if(viewFlipped)bFlipQuick.classList.add("toggle-on");bFlipQuick.onclick=toggleViewFlip;
+      const bPop=document.createElement("button");bPop.type="button";bPop.textContent="Palette (Q)";bPop.title="Open Quick Pop-up Palette (Q / Right-click)";bPop.onclick=()=>openRadialPalette(window.innerWidth/2,window.innerHeight/2);
+      bar.append(bFlipQuick,bPop);
+    }
   }
 
   if($("loopInBtn"))$("loopInBtn").onclick=()=>{loopStart=currentFrame;if(loopEnd!==null&&loopEnd<loopStart)loopEnd=loopStart;renderFramesStrip();toast(`Loop start set to frame ${loopStart+1}`);};
@@ -2658,7 +2705,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   const ICO_ONION='<svg class="ico" viewBox="0 0 24 24"><circle cx="10" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>';
   const ICO_GRID='<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>';
   const ICO_SYM='<svg class="ico" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="m8 7-4 5 4 5Z"/><path d="m16 7 4 5-4 5Z"/></svg>';
-  $("onionBtn").onclick=()=>{onion=!onion;$("onionBtn").innerHTML=ICO_ONION+(onion?"Onion: on":"Onion: off");$("onionBtn").classList.toggle("toggle-on",onion);renderStage();};
+  $("onionBtn").onclick=()=>{onion=!onion;$("onionBtn").innerHTML=ICO_ONION+(onion?"Onion: on":"Onion: off");$("onionBtn").classList.toggle("toggle-on",onion);syncFocusHud();renderStage();};
   $("onionBtn").addEventListener("contextmenu",e=>{e.preventDefault();if($("onionConfigBtn"))openAnchoredPopover($("onionConfigBtn"),$("onionPopover"));});
   if($("onionConfigBtn"))$("onionConfigBtn").onclick=e=>{e.stopPropagation();openAnchoredPopover($("onionConfigBtn"),$("onionPopover"));};
   const syncOnionConfig=()=>{
@@ -2670,6 +2717,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     if($("onionAfterOut"))$("onionAfterOut").textContent=String(onionAfter);
     if($("onionOpacityOut"))$("onionOpacityOut").textContent=Math.round(onionOpacity*100)+"%";
     if(!onion&&(onionBefore>0||onionAfter>0)){onion=true;$("onionBtn").innerHTML=ICO_ONION+"Onion: on";$("onionBtn").classList.add("toggle-on");}
+    syncFocusHud();
     renderStage();
   };
   for(const oid of ["onionBeforeInput","onionAfterInput","onionOpacityInput","onionRigGhost"])if($(oid))$(oid).oninput=syncOnionConfig;
@@ -2677,6 +2725,14 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   if($("rotateAngleBtn"))$("rotateAngleBtn").onclick=()=>{setViewAngle(0);toast("Canvas rotation reset");};
   if($("flipViewBtn"))$("flipViewBtn").onclick=toggleViewFlip;
   if($("focusModeBtn"))$("focusModeBtn").onclick=()=>toggleFocusMode();
+  if($("focusPrevBtn"))$("focusPrevBtn").onclick=()=>selectFrame(currentFrame-1);
+  if($("focusNextBtn"))$("focusNextBtn").onclick=()=>selectFrame(currentFrame+1);
+  if($("focusPlayBtn"))$("focusPlayBtn").onclick=()=>{playing?stopPlayback():startPlayback();syncFocusHud();};
+  if($("focusOnionBtn"))$("focusOnionBtn").onclick=()=>$("onionBtn")?.click();
+  if($("focusExitBtn"))$("focusExitBtn").onclick=()=>toggleFocusMode(false);
+  if($("toggleTopbarBtn"))$("toggleTopbarBtn").onclick=()=>toggleTopbar();
+  if($("restoreTopbarBtn"))$("restoreTopbarBtn").onclick=()=>toggleTopbar(false);
+  if($("toggleTimelineCollapseBtn"))$("toggleTimelineCollapseBtn").onclick=()=>toggleTimelineCollapse();
   if($("shortcutsBtn"))$("shortcutsBtn").onclick=()=>modals.openShortcuts();
   if($("shortcutsMenuBtn"))$("shortcutsMenuBtn").onclick=()=>modals.openShortcuts();
   $("gridBtn").onclick=()=>{gridMode=(gridMode+1)%4;const labels=["Grid: off","Grid: thirds","Grid: 48px","Grid: safe"];$("gridBtn").innerHTML=ICO_GRID+labels[gridMode];$("gridBtn").classList.toggle("toggle-on",gridMode>0);renderStage();};
@@ -2879,18 +2935,59 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
 
   let radialPaletteOpen=false;
+  function syncRadialPaletteState(){
+    const curHex=($("colorInput")?.value||"#202832").toLowerCase();
+    const curPreset=$("brushPreset")?.value||"pencil";
+    if($("radialCenterColor"))$("radialCenterColor").style.background=curHex;
+    if($("radialSizeOut"))$("radialSizeOut").textContent=($("sizeInput")?.value||5)+" px";
+    document.querySelectorAll("#radialPalette .radial-btn").forEach(btn=>{
+      const p=btn.dataset.preset,t=btn.dataset.tool,act=btn.dataset.action;
+      let on=false;
+      if(p)on=activeTool==="pencil"&&curPreset===p;
+      else if(t)on=activeTool===t;
+      else if(act==="flip")on=viewFlipped;
+      else if(act==="onion")on=onion;
+      btn.classList.toggle("active",on);
+    });
+    const swWrap=$("radialSwatches");
+    if(swWrap){
+      swWrap.innerHTML="";
+      for(const hex of recentSwatches.slice(0,8)){
+        const sw=document.createElement("button");
+        sw.type="button";
+        sw.className="radial-swatch"+(hex.toLowerCase()===curHex?" active":"");
+        sw.style.background=hex;
+        sw.title=`Set colour ${hex}`;
+        sw.setAttribute("aria-label",`Quick colour ${hex}`);
+        sw.onclick=e=>{
+          e.stopPropagation();
+          $("colorInput").value=hex;
+          if(typeof syncHsvFromColor==="function")syncHsvFromColor();
+          renderSwatches();renderBrushPreview();
+          if(typeof renderContextBar==="function")renderContextBar();
+          syncRadialPaletteState();
+        };
+        swWrap.append(sw);
+      }
+    }
+  }
   function openRadialPalette(x,y){
     const pal=$("radialPalette");if(!pal)return;
-    if($("radialCenterColor"))$("radialCenterColor").style.background=$("colorInput")?.value||"#202832";
-    pal.style.left=`${Math.max(100,Math.min(window.innerWidth-100,x))}px`;
-    pal.style.top=`${Math.max(100,Math.min(window.innerHeight-100,y))}px`;
-    pal.style.display="block";pal.classList.add("open");radialPaletteOpen=true;
+    syncRadialPaletteState();
+    const pos=clampRadialPosition(x,y,window.innerWidth,window.innerHeight,132,165,10);
+    pal.style.left=`${pos.left}px`;
+    pal.style.top=`${pos.top}px`;
+    pal.style.display="flex";pal.classList.add("open");radialPaletteOpen=true;
   }
   function closeRadialPalette(){
     const pal=$("radialPalette");if(!pal)return;
     pal.style.display="none";pal.classList.remove("open");radialPaletteOpen=false;
   }
-  document.querySelectorAll(".radial-btn").forEach(btn=>{
+  if($("radialCenterColor"))$("radialCenterColor").onclick=e=>{e.stopPropagation();$("colorInput")?.click();};
+  if($("radialSizeDownBtn"))$("radialSizeDownBtn").onclick=e=>{e.stopPropagation();adjustBrushSize(-2);syncRadialPaletteState();};
+  if($("radialSizeUpBtn"))$("radialSizeUpBtn").onclick=e=>{e.stopPropagation();adjustBrushSize(2);syncRadialPaletteState();};
+  if($("radialResetAngleBtn"))$("radialResetAngleBtn").onclick=e=>{e.stopPropagation();setViewAngle(0);toast("Canvas rotation reset");};
+  document.querySelectorAll(".radial-btn, #radialPalette .radial-close-btn").forEach(btn=>{
     btn.onclick=e=>{
       e.stopPropagation();
       const resolved=resolveRadialSelection(btn.dataset.tool,btn.dataset.preset);
@@ -2898,6 +2995,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       if(resolved.tool)setTool(resolved.tool);
       if(resolved.preset&&$("brushPreset")){$("brushPreset").value=resolved.preset;syncPresetPills();}
       if(action==="flip")toggleViewFlip();
+      if(action==="onion")$("onionBtn")?.click();
       if(action==="undo")undo();
       if(action==="redo")redo();
       closeRadialPalette();
@@ -2920,10 +3018,10 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       toast(`Switched back to ${previousTool||"pencil"}`);
     }
   }
-  function syncPresetPills(){const val=$("brushPreset").value;document.querySelectorAll(".preset-pill").forEach(b=>b.classList.toggle("active",b.dataset.preset===val));renderBrushPreview();}
+  function syncPresetPills(){const val=$("brushPreset").value;document.querySelectorAll(".preset-pill").forEach(b=>b.classList.toggle("active",b.dataset.preset===val));renderBrushPreview();if(typeof renderContextBar==="function")renderContextBar();}
   document.querySelectorAll(".preset-pill").forEach(b=>b.addEventListener("click",()=>{$("brushPreset").value=b.dataset.preset;syncPresetPills();}));
   $("brushPreset").onchange=syncPresetPills;
-  $("colorInput").oninput=()=>{syncHsvFromColor();renderSwatches();renderBrushPreview();};
+  $("colorInput").oninput=()=>{syncHsvFromColor();renderSwatches();renderBrushPreview();if(typeof renderContextBar==="function")renderContextBar();if(radialPaletteOpen)syncRadialPaletteState();};
   $("colorInput").onchange=()=>recordSwatch($("colorInput").value);
   $("sizeInput").oninput=()=>{$("sizeOutput").textContent=$("sizeInput").value+" px";renderBrushPreview();renderContextBar();};
   if($("brushOpacityInput"))$("brushOpacityInput").oninput=()=>{$("brushOpacityOutput").textContent=$("brushOpacityInput").value+"%";renderBrushPreview();renderContextBar();};
@@ -3410,7 +3508,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       }
       playHandle=requestAnimationFrame(tick);
     };
-    $("playBtn").textContent="Ⅱ Pause";if($("mobPlayBtn"))$("mobPlayBtn").textContent="Ⅱ";playHandle=requestAnimationFrame(tick);
+    $("playBtn").textContent="Ⅱ Pause";if($("mobPlayBtn"))$("mobPlayBtn").textContent="Ⅱ";syncFocusHud();playHandle=requestAnimationFrame(tick);
   }
   function stopPlayback(){playing=false;cancelAnimationFrame(playHandle);stopPlaybackAudio();normalizeFrameSelection();selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;$("playBtn").textContent="▶ Play";if($("mobPlayBtn"))$("mobPlayBtn").textContent="▶";renderAll();}
   $("playBtn").onclick=()=>playing?stopPlayback():startPlayback();
@@ -4419,7 +4517,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       { id: "frame-del", category: "Timeline", title: "Delete Current Frame", keywords: "remove frame", run: () => deleteFrame() },
       { id: "layer-add", category: "Layers", title: "Add New Layer", keywords: "layer stack", run: () => addLayer() },
       { id: "play-toggle", category: "Playback", title: playing ? "Pause Animation" : "Play Animation", shortcut: "Space", keywords: "preview", run: () => (playing ? stopPlayback() : startPlayback()) },
-      { id: "onion-toggle", category: "Stage", title: onion ? "Disable Onion Skin" : "Enable Onion Skin", keywords: "ghost trace frames", run: () => $("onionBtn")?.click() },
+      { id: "onion-toggle", category: "Stage", title: onion ? "Disable Onion Skin" : "Enable Onion Skin", shortcut: "O", keywords: "ghost trace frames", run: () => $("onionBtn")?.click() },
       { id: "cam-preview", category: "Stage", title: cameraPreviewEnabled ? "Disable 2.5D Camera Preview" : "Enable 2.5D Camera Preview", keywords: "multiplane zoom pan", run: () => $("cameraPreviewBtn")?.click() },
       { id: "flip-view", category: "Stage", title: "Flip Canvas View Horizontally", shortcut: "F", keywords: "mirror view", run: () => toggleViewFlip() },
       { id: "grid-cycle", category: "Stage", title: "Cycle Guide Grid", keywords: "thirds 48px safe frame", run: () => $("gridBtn")?.click() },
@@ -4427,6 +4525,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       { id: "audio-strip", category: "Audio", title: audioStripOpen ? "Hide Audio Track Strip" : "Open Audio Track Strip", keywords: "mic waveform lip sync", run: () => toggleAudioStrip() },
       { id: "pure-white", category: "View", title: "Toggle Pure White Canvas", keywords: "clean white paper", run: () => $("pureWhiteBtn")?.click() },
       { id: "focus-mode", category: "View", title: "Toggle Distraction-Free Focus Mode", shortcut: "Tab", keywords: "fullscreen canvas", run: () => toggleFocusMode() },
+      { id: "topbar-toggle", category: "View", title: "Toggle Top Header Bar", shortcut: "Ctrl+Shift+M", keywords: "topbar minimize header", run: () => toggleTopbar() },
+      { id: "timeline-collapse", category: "View", title: "Toggle Timeline Collapse", shortcut: "Ctrl+Shift+T", keywords: "timeline minimize bottom", run: () => toggleTimelineCollapse() },
       { id: "inspector-toggle", category: "View", title: "Toggle Inspector Panel", shortcut: "\\", keywords: "panel drawer", run: () => toggleInspector() },
       { id: "screening-open", category: "Playback", title: "Launch Full-Screen Screening Player", keywords: "theater review", run: () => openScreeningPlayer() },
       { id: "zoom-fit", category: "View", title: "Fit Canvas to Viewport", keywords: "reset zoom", run: () => fitStageZoom() },
@@ -4604,15 +4704,18 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       return;
     }
     if(e.key==="Tab"){e.preventDefault();toggleFocusMode();return;}
+    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==="m"){e.preventDefault();toggleTopbar();return;}
+    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==="t"){e.preventDefault();toggleTimelineCollapse();return;}
     if(e.key==="\\"||(e.altKey&&e.key.toLowerCase()==="i")){e.preventDefault();toggleInspector();return;}
     if(e.key==="?"){e.preventDefault();modals.openShortcuts();return;}
     if(e.altKey&&e.key==="ArrowLeft"){e.preventDefault();moveFrame(currentFrame,currentFrame-1);return;}
     if(e.altKey&&e.key==="ArrowRight"){e.preventDefault();moveFrame(currentFrame,currentFrame+1);return;}
-    if(e.key==="ArrowLeft"){selectFrame(currentFrame-1);return;}
-    if(e.key==="ArrowRight"){selectFrame(currentFrame+1);return;}
+    if(e.key==="ArrowLeft"||e.key===","){selectFrame(currentFrame-1);return;}
+    if(e.key==="ArrowRight"||e.key==="."){selectFrame(currentFrame+1);return;}
     if(e.key==="["){e.preventDefault();adjustBrushSize(-2);return;}
     if(e.key==="]"){e.preventDefault();adjustBrushSize(2);return;}
     if(e.key.toLowerCase()==="f"){toggleViewFlip();return;}
+    if(e.key.toLowerCase()==="o"){$("onionBtn")?.click();return;}
     if(e.key.toLowerCase()==="u"){toggleRulerGuide();return;}
     if(e.key.toLowerCase()==="b")setTool("pencil");
     if(e.key.toLowerCase()==="e"){e.preventDefault();toggleEraser();return;}

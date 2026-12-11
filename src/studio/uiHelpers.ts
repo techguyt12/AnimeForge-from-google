@@ -203,3 +203,24 @@ export function resolveRadialSelection(
   }
   return tool ? { tool } : {};
 }
+
+export function clampRadialPosition(
+  x: number,
+  y: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  halfWidth = 140,
+  halfHeight = 160,
+  margin = 10
+): { left: number; top: number } {
+  const safeW = Math.max(halfWidth * 2 + margin * 2, viewportWidth || 344);
+  const safeH = Math.max(halfHeight * 2 + margin * 2, viewportHeight || 480);
+  const minX = halfWidth + margin;
+  const maxX = Math.max(minX, safeW - halfWidth - margin);
+  const minY = halfHeight + margin;
+  const maxY = Math.max(minY, safeH - halfHeight - margin);
+  return {
+    left: Math.round(Math.max(minX, Math.min(maxX, Number(x) || 0))),
+    top: Math.round(Math.max(minY, Math.min(maxY, Number(y) || 0))),
+  };
+}
