@@ -166,7 +166,17 @@ test("Project Library saves and reopens the complete project record", async ({ p
   await expect(libraryDialog.locator("strong", { hasText: "Library boundary round trip" })).toBeVisible();
 
   await page.locator("#projectName").fill("Temporary unsaved name");
-  await libraryDialog.getByRole("button", { name: "Open" }).click();
+  const openSavedProject = libraryDialog.getByRole("button", { name: "Open" });
+  await openSavedProject.click();
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await expect(page.locator("#modalText")).toContainText("unsaved edits");
+  await page.locator("#modalCancel").click();
+  await expect(page.locator("#projectName")).toHaveValue("Temporary unsaved name");
+  await expect(libraryDialog).toHaveClass(/open/);
+
+  await openSavedProject.click();
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await page.locator("#modalConfirm").click();
   await expect(page.locator("#projectName")).toHaveValue("Library boundary round trip");
   await expect(libraryDialog).not.toHaveClass(/open/);
 });
@@ -230,6 +240,34 @@ test("sample project can be saved and imported without losing its frames", async
   await page.locator("#openProjectBtn").click();
   await page.locator("#openProjectInput").setInputFiles(filePath!);
   await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+});
+
+test("opening a project file confirms before replacing unsaved edits", async ({ page }, testInfo) => {
+  await page.goto("/?autostart=1");
+  await page.locator("#projectName").fill("Unsaved current animation");
+
+  const incomingProject = await page.evaluate(() => {
+    const project = structuredClone((window as any).animeforge.getProject());
+    project.project_id = "file-import-replacement";
+    project.name = "Imported replacement animation";
+    project.updated_at = new Date().toISOString();
+    return JSON.stringify(project);
+  });
+  const projectPath = testInfo.outputPath("replacement-project.json");
+  await writeFile(projectPath, incomingProject);
+
+  const input = page.locator("#openProjectInput");
+  await input.setInputFiles(projectPath);
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await expect(page.locator("#modalText")).toContainText("Unsaved current animation");
+  await expect(page.locator("#modalText")).toContainText("replace the browser recovery draft");
+  await page.locator("#modalCancel").click();
+  await expect(page.locator("#projectName")).toHaveValue("Unsaved current animation");
+
+  await input.setInputFiles(projectPath);
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await page.locator("#modalConfirm").click();
+  await expect(page.locator("#projectName")).toHaveValue("Imported replacement animation");
 });
 
 test("WebM export falls back to MediaRecorder when WebCodecs encoders are unavailable", async ({ page }) => {
@@ -640,6 +678,9 @@ test("Project Library reopens the audio asset linked from its stored project", a
   // Opening the Library copy resets the in-memory AudioBuffer cache and must
   // hydrate the original Blob by its stable assetId from IndexedDB.
   await library.locator(".af-list-row").getByRole("button", { name: "Open" }).click();
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await expect(page.locator("#modalText")).toContainText("unsaved edits");
+  await page.locator("#modalConfirm").click();
   await expect(page.locator("#audioStatus")).toContainText("library-voice.wav", { timeout: 10_000 });
   await expect(page.locator("#audioStatus")).not.toContainText("Media missing");
 });
