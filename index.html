@@ -4033,7 +4033,20 @@ import {
     const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
     const hasAudioTracks=audioSchedule.length>0&&masterVol>0;
     try{
-      canvasStream=canvas.captureStream(project.fps);
+      // Prefer zero-rate capture with explicit requestFrame() calls. This lets
+      // each video frame use the same audio-clock-paced schedule below instead
+      // of allowing the browser's fixed-rate capture throttle to drop a late
+      // final frame. Fall back to timed capture if manual capture is unavailable.
+      try{
+        const manualStream=canvas.captureStream(0);
+        const manualTrack=manualStream.getVideoTracks()[0];
+        if(manualTrack&&typeof manualTrack.requestFrame==="function"){
+          canvasStream=manualStream;
+        }else{
+          manualStream.getTracks().forEach(t=>t.stop());
+        }
+      }catch(_){}
+      if(!canvasStream)canvasStream=canvas.captureStream(project.fps);
       const tracks=[...canvasStream.getVideoTracks()];
       if(hasAudioTracks){
         if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
