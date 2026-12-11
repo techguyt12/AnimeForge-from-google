@@ -79,7 +79,6 @@ test("damaged roots and unsupported IDs make the inventory explicitly incomplete
     undoSnapshots: ["{not-json"],
     localRecoveryRaw: "{also-not-json",
     recoveryStatusPresent: true,
-    localRecoveryReadFailed: true,
   });
 
   assert.deepEqual(inventory.referencedAssetIds, []);
@@ -87,9 +86,16 @@ test("damaged roots and unsupported IDs make the inventory explicitly incomplete
     "active-project",
     "local-recovery-damaged",
     "local-recovery-status-has-no-asset-list",
-    "local-recovery-unreadable",
     "undo-history",
   ]);
+});
+
+test("unreadable local recovery storage is reported as an unknown root", () => {
+  const inventory = collectAudioAssetReferenceInventory({
+    localRecoveryReadFailed: true,
+  });
+
+  assert.deepEqual(inventory.unknownSources, ["local-recovery-unreadable"]);
 });
 
 test("pending import IDs are retained as references until attached or rolled back", () => {
