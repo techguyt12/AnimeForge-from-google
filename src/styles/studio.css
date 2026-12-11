@@ -505,3 +505,303 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
   .tool-group-popover .tool{width:34px;height:34px}
   .timeline-head{gap:3px}
 }
+
+
+/* Reference-led Studio layout: larger canvas, labelled tool rail, quieter chrome. */
+.app {
+  --timeline-height: 238px;
+  grid-template-rows: 56px minmax(0, 1fr) var(--timeline-height);
+}
+.workspace {
+  grid-template-columns: minmax(0, 1fr) 304px;
+}
+.inspector { width: 304px; }
+.topbar {
+  min-height: 56px;
+  gap: 9px;
+  padding-inline: 14px;
+}
+.brand { gap: 9px; }
+.brand-logo { width: 36px; height: 30px; }
+.brand small { display: none; }
+body.af-nav-studio .topbar .brand {
+  display: flex !important;
+}
+.af-studio-home-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.af-studio-home-btn:hover {
+  color: var(--accent2);
+  background: var(--panel2);
+  border-color: var(--line);
+}
+.af-studio-home-btn svg { width: 17px; height: 17px; }
+.topbar-history-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.topbar-history-btn:hover { color: var(--text); background: var(--panel2); }
+.topbar-history-btn svg { width: 19px; height: 19px; }
+.topbar-preview-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.topbar-preview-btn svg { width: 14px; height: 14px; }
+.topbar-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.topbar-icon-btn:hover { background: var(--panel2); color: var(--text); }
+.topbar-icon-btn svg { width: 18px; height: 18px; }
+.workspace-menu-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.workspace-menu-row .workspace-select {
+  max-width: none;
+  width: 100%;
+  min-height: 34px;
+}
+
+/* A proper labelled tool rail rather than a column of tiny symbols. */
+.toolbar {
+  left: 10px;
+  top: 10px;
+  bottom: 12px;
+  width: 82px;
+  max-height: calc(100% - 22px);
+  padding: 9px 7px;
+  gap: 5px;
+  border-radius: 15px;
+  background: rgba(16, 22, 31, .94);
+}
+body.theme-light .toolbar { background: rgba(255,255,255,.97); }
+.toolbar > .tool,
+.toolbar .tool-group-trigger {
+  width: 66px;
+  min-height: 54px;
+  height: 54px;
+  padding: 5px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 10px;
+}
+.toolbar .tool svg.ico,
+.toolbar .tool-group-trigger svg.ico {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+}
+.toolbar .tool-label {
+  display: block;
+  position: static;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  line-height: 1.15;
+  font-weight: 650;
+  color: inherit;
+  pointer-events: none;
+}
+.toolbar > .tool .tip,
+.toolbar .tool-group-trigger .tip { display: none !important; }
+.toolbar .tool-group {
+  width: 100%;
+  justify-content: center;
+}
+.toolbar .tool-group-trigger::after {
+  content: "⌄";
+  right: 4px;
+  bottom: 2px;
+  font-size: 9px;
+  line-height: 9px;
+}
+#specialistToolGroup { margin-top: auto; }
+.toolbar .tool-group-popover {
+  left: calc(100% + 8px);
+  top: auto;
+  bottom: 0;
+  min-width: 154px;
+  gap: 4px;
+  padding: 6px;
+}
+.toolbar .tool-group-popover .tool {
+  width: 140px;
+  min-height: 39px;
+  height: 39px;
+  padding: 5px 9px;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  border-radius: 8px;
+}
+.toolbar .tool-group-popover .tool svg.ico {
+  width: 18px;
+  height: 18px;
+}
+.toolbar .tool-group-popover .tip {
+  display: inline !important;
+  position: static;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 10.5px;
+  color: inherit;
+}
+.toolbar .tool-group-popover .tool-label { font-size: 10.5px; }
+.toolbar .tool-group-popover .tool:hover .tip { display: inline !important; }
+.toolbar .tool-sep { width: 36px; }
+
+/* Stage controls are deliberately compact; specialist stage options live in View. */
+.center { grid-template-rows: 36px auto minmax(0, 1fr); }
+.stagebar {
+  height: 36px;
+  padding-inline: 14px;
+  gap: 7px;
+}
+.stagebar .label { font-size: 11px; }
+.stage-meta { font-size: 10.5px; }
+.stagebar .stagebar-spacer { min-width: 8px; }
+.stage-view-trigger { display: inline-flex !important; }
+.stage-view-group { display: none !important; }
+.stage-view-group.open {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: 102px;
+  max-width: 620px;
+  margin: 0 auto;
+  z-index: 88;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+#toggleXSheetBtn,
+.onion-split,
+#rotateAngleBtn,
+#toggleInspectorBtn { display: none !important; }
+.stage-area { padding: 10px 18px 16px 106px; }
+.context-bar { display: none; }
+body[data-active-tool="text"] .context-bar,
+body[data-active-tool="wand"] .context-bar,
+body[data-active-tool="select"] .context-bar,
+body[data-active-tool="lasso"] .context-bar,
+body[data-active-tool="rig"] .context-bar {
+  display: flex;
+}
+.context-bar {
+  min-height: 32px;
+  padding: 4px 12px 4px 106px;
+}
+
+/* Larger frame thumbnails make timing and artwork easier to read at a glance. */
+.timeline {
+  grid-template-rows: 42px minmax(0, 1fr) 22px;
+}
+.timeline-head { padding-inline: 14px; gap: 7px; }
+.timeline-head strong { font-size: 12px; }
+.timeline-ruler-row { min-height: 88px; }
+.frame-card {
+  grid-template-rows: 54px 15px;
+  height: 76px;
+  gap: 1px;
+}
+.frame-select { height: 54px; }
+.frame-select canvas { height: 54px; }
+.timeline-track-row,
+.timeline-track-cels { min-height: 38px; }
+.timeline-cel { height: 29px; }
+
+/* Keep the app usable on touch screens without reverting to unlabeled icons. */
+@media (max-width: 768px) {
+  .app { --timeline-height: 210px; grid-template-rows: 50px minmax(0, 1fr) var(--timeline-height); }
+  body.timeline-compact .app { --timeline-height: 144px; }
+  body.audio-strip-open .app { --timeline-height: 292px; }
+  body.af-nav-studio .topbar .brand { display: flex !important; }
+  .brand-copy { display: none; }
+  .topbar { min-height: 50px; padding-inline: 7px; gap: 4px; }
+  .topbar-history-btn { display: none; }
+  .topbar-preview-btn { padding: 5px 7px; font-size: 10px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .toolbar {
+    left: 50%;
+    transform: translateX(-50%);
+    top: auto;
+    bottom: 7px;
+    width: max-content;
+    max-width: calc(100vw - 12px);
+    height: 62px;
+    max-height: 62px;
+    min-height: 62px;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .toolbar > .tool,
+  .toolbar .tool-group-trigger {
+    width: 56px;
+    min-width: 56px;
+    height: 52px;
+    min-height: 52px;
+    gap: 2px;
+  }
+  .toolbar .tool svg.ico,
+  .toolbar .tool-group-trigger svg.ico { width: 19px; height: 19px; }
+  .toolbar .tool-label { font-size: 8.5px; }
+  .toolbar .tool-group { width: auto; }
+  .toolbar .tool-group-popover {
+    left: 0;
+    right: auto;
+    top: auto;
+    bottom: calc(100% + 7px);
+  }
+  .toolbar .tool-sep { width: 1px; height: 28px; }
+  .stage-area { padding: 8px 8px 76px; }
+  .context-bar { padding-left: 10px; }
+  .timeline-ruler-row { min-height: 66px; }
+  .frame-card { grid-template-rows: 38px 14px; height: 60px; }
+  .frame-select,.frame-select canvas { height: 38px; }
+}
+@media (max-width: 390px) {
+  .toolbar > .tool,
+  .toolbar .tool-group-trigger { width: 49px; min-width: 49px; }
+  .toolbar .tool-label { font-size: 8px; }
+}
