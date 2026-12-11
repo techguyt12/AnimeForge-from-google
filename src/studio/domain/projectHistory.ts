@@ -111,10 +111,15 @@ export function recordProjectHistoryChange(
 export function takeProjectUndoSnapshot(
   undo: ProjectHistorySnapshot[],
   redo: ProjectHistorySnapshot[],
-  current: ProjectHistorySnapshot
+  current: ProjectHistorySnapshot,
+  validateSnapshot?: (snapshot: ProjectHistorySnapshot) => void
 ): ProjectHistorySnapshot | null {
-  const previous = undo.pop();
+  const previous = undo[undo.length - 1];
   if (previous === undefined) return null;
+  // Validate before changing either stack so a damaged history entry remains
+  // available for diagnosis/recovery instead of being silently consumed.
+  validateSnapshot?.(previous);
+  undo.pop();
   redo.push(current);
   return previous;
 }
@@ -123,10 +128,15 @@ export function takeProjectUndoSnapshot(
 export function takeProjectRedoSnapshot(
   undo: ProjectHistorySnapshot[],
   redo: ProjectHistorySnapshot[],
-  current: ProjectHistorySnapshot
+  current: ProjectHistorySnapshot,
+  validateSnapshot?: (snapshot: ProjectHistorySnapshot) => void
 ): ProjectHistorySnapshot | null {
-  const next = redo.pop();
+  const next = redo[redo.length - 1];
   if (next === undefined) return null;
+  // Validate before changing either stack so a damaged history entry remains
+  // available for diagnosis/recovery instead of being silently consumed.
+  validateSnapshot?.(next);
+  redo.pop();
   undo.push(current);
   return next;
 }

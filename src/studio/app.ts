@@ -432,21 +432,57 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   function updateUndoButtons(){$("undoBtn").disabled=undoStack.length===0;$("redoBtn").disabled=redoStack.length===0;}
   function undo(): void {
     if (!undoStack.length) return;
-    const previous = takeProjectUndoSnapshot(undoStack, redoStack, historySnapshot());
-    if (!previous) return;
-    restoreSnapshot(previous);
-    pruneReferenceAssetStore();
-    updateUndoButtons();
-    toast("Undo");
+    let previous: ProjectHistorySnapshot | null = null;
+    try {
+      previous = takeProjectUndoSnapshot(
+        undoStack,
+        redoStack,
+        historySnapshot(),
+        (raw) => { normalizeProject(hydrateHistorySnapshot(raw)); }
+      );
+      if (!previous) return;
+      try {
+        restoreSnapshot(previous);
+      } catch (error) {
+        // If an unexpected restore-stage error occurs, put the entry back.
+        undoStack.push(previous);
+        redoStack.pop();
+        throw error;
+      }
+      pruneReferenceAssetStore();
+      updateUndoButtons();
+      toast("Undo");
+    } catch (error) {
+      updateUndoButtons();
+      toast(`Undo unavailable · ${error?.message || "history entry could not be restored"}`);
+    }
   }
   function redo(): void {
     if (!redoStack.length) return;
-    const next = takeProjectRedoSnapshot(undoStack, redoStack, historySnapshot());
-    if (!next) return;
-    restoreSnapshot(next);
-    pruneReferenceAssetStore();
-    updateUndoButtons();
-    toast("Redo");
+    let next: ProjectHistorySnapshot | null = null;
+    try {
+      next = takeProjectRedoSnapshot(
+        undoStack,
+        redoStack,
+        historySnapshot(),
+        (raw) => { normalizeProject(hydrateHistorySnapshot(raw)); }
+      );
+      if (!next) return;
+      try {
+        restoreSnapshot(next);
+      } catch (error) {
+        // If an unexpected restore-stage error occurs, put the entry back.
+        redoStack.push(next);
+        undoStack.pop();
+        throw error;
+      }
+      pruneReferenceAssetStore();
+      updateUndoButtons();
+      toast("Redo");
+    } catch (error) {
+      updateUndoButtons();
+      toast(`Redo unavailable · ${error?.message || "history entry could not be restored"}`);
+    }
   }
   function toast(message,opts={}){const el=$("toast"),msg=$("toastMsg"),undoBtn=$("toastUndoBtn");if(msg)msg.textContent=message;else el.textContent=message;if(undoBtn){const showUndo=Boolean(opts&&opts.undo&&undoStack.length);undoBtn.classList.toggle("hidden",!showUndo);}el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),opts&&opts.undo?4000:2100);}
   if($("toastUndoBtn"))$("toastUndoBtn").onclick=()=>{undo();$("toast").classList.remove("show");};
