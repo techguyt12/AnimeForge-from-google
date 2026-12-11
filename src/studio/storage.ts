@@ -222,6 +222,7 @@ export async function saveLibraryProject(project: LibraryProjectRecord): Promise
 
   const storedRecord: LibraryProjectRecord = {
     ...project,
+    name: project.name?.trim() || "Untitled animation",
     updated_at: project.updated_at || new Date().toISOString(),
   };
 
