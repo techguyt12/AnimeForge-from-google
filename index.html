@@ -4124,12 +4124,41 @@ import {
         item.source.start(audioStartTime+item.entry.timelineStartSec,item.entry.bufferStartSec,item.entry.durationSec);
       }
       const exportStart=performance.now();
+      const waitUntilPerformanceTime=async(targetPerformanceTime)=>{
+        while(true){
+          const remainingMs=targetPerformanceTime-performance.now();
+          if(remainingMs<=0)return;
+          await sleep(Math.max(1,Math.min(8,remainingMs)));
+        }
+      };
       const waitUntilTimelineSec=async(targetSec)=>{
         if(hasAudioTracks&&audioCtx){
           const targetAudioTime=audioStartTime+targetSec;
-          while(audioCtx.currentTime<targetAudioTime){
-            const remainingMs=(targetAudioTime-audioCtx.currentTime)*1000;
-            await sleep(Math.max(1,Math.min(8,remainingMs)));
+          // CanvasCaptureMediaStreamTrack timestamps are on the browser's
+          // performance clock. Map each target AudioContext time to that same
+          // clock using the browser-provided audio output timestamp pair, rather
+          // than polling currentTime and capturing after the target has passed.
+          // The mapping is refreshed for every frame, so device-clock drift does
+          // not accumulate across a long recording.
+          let timestamp=null;
+          try{
+            if(typeof audioCtx.getOutputTimestamp==="function"){
+              const candidate=audioCtx.getOutputTimestamp();
+              if(Number.isFinite(candidate?.contextTime)&&Number.isFinite(candidate?.performanceTime)){
+                timestamp=candidate;
+              }
+            }
+          }catch(_){}
+          if(timestamp){
+            const targetPerformanceTime=timestamp.performanceTime
+              +(targetAudioTime-timestamp.contextTime)*1000;
+            await waitUntilPerformanceTime(targetPerformanceTime);
+          }else{
+            // Older engines may not provide a usable output timestamp pair.
+            while(audioCtx.currentTime<targetAudioTime){
+              const remainingMs=(targetAudioTime-audioCtx.currentTime)*1000;
+              await sleep(Math.max(1,Math.min(4,remainingMs)));
+            }
           }
         }else{
           await sleep(Math.max(0,exportStart+targetSec*1000-performance.now()));
@@ -4140,13 +4169,11 @@ import {
       // Capture one final video frame near that audio-tail boundary so the two
       // encoded tracks finish together. AudioContext is the master clock when
       // audio is present; performance.now() is used for silent video exports.
-      // Keep the final audio-backed video frame very close to the project endpoint.
-      // The ten-minute Windows acceptance run measured 26 ms drift with a 25 ms
-      // lead, so request the final frame 5 ms before the audio timeline ends.
-      // The recorder is stopped only after the audio master clock reaches the
-      // project endpoint, leaving the explicit frame request time to be encoded.
+      // Leave enough time for the explicitly requested final frame to reach
+      // the recorder before the audio timeline ends. Its request is now paced
+      // against a per-frame AudioContext-to-performance-clock mapping.
       // Silent exports retain a 10 ms lead.
-      const finalFrameLeadSec=hasAudioTracks?0.005:0.01;
+      const finalFrameLeadSec=hasAudioTracks?0.025:0.01;
       const finalVideoFrameTime=Math.max(0,totalExportSec-finalFrameLeadSec);
       let step=0;
 
