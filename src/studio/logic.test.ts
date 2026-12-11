@@ -40,7 +40,8 @@ import {
 } from "./logic";
 import { encodeAnimatedGif } from "./gifEncoder";
 import type { StudioProjectDocument, StudioProjectInput } from "./domain/project";
-import type { StudioSelectionState } from "./domain/selection";
+import type { StudioStroke } from "./domain/constants";
+import type { StrokeHitLayer, StudioSelectionState } from "./domain/selection";
 
 const typedProjectFixture: StudioProjectDocument = {
   schema: PROJECT_SCHEMA,
@@ -587,17 +588,17 @@ test("strokeInsideLasso selects contained points and preserves bounds-centre fal
     { x: 5, y: 5 },
     { x: -5, y: 5 },
   ];
-  const contained = {
+  const contained: StudioStroke = {
     tool: "pencil",
     size: 4,
     points: [{ x: 0, y: 0 }],
   };
-  const crossesWithoutContainedEndpoints = {
+  const crossesWithoutContainedEndpoints: StudioStroke = {
     tool: "pencil",
     size: 4,
     points: [{ x: -20, y: 0 }, { x: 20, y: 0 }],
   };
-  const outside = {
+  const outside: StudioStroke = {
     tool: "pencil",
     size: 4,
     points: [{ x: 30, y: 30 }, { x: 40, y: 40 }],
@@ -627,22 +628,22 @@ test("distanceToSegment handles projections, endpoints, and zero-length segments
 });
 
 test("hitStroke preserves touch tolerance for points, paths, and shape bounds", () => {
-  const path = {
+  const path: StudioStroke = {
     tool: "pencil",
     size: 5,
     points: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
   };
-  const dot = {
+  const dot: StudioStroke = {
     tool: "pencil",
     size: 5,
     points: [{ x: 10, y: 10 }],
   };
-  const rectangle = {
+  const rectangle: StudioStroke = {
     tool: "rectangle",
     size: 5,
     points: [{ x: 10, y: 10 }, { x: 20, y: 20 }],
   };
-  const empty = { tool: "pencil", size: 5, points: [] };
+  const empty: StudioStroke = { tool: "pencil", size: 5, points: [] };
 
   assert.equal(hitStroke(path, { x: 50, y: 7 }), true);
   assert.equal(hitStroke(path, { x: 50, y: 9 }), false);
@@ -654,7 +655,7 @@ test("hitStroke preserves touch tolerance for points, paths, and shape bounds", 
 });
 
 test("findStrokeAt returns the topmost hit and handles missing layers", () => {
-  const layer = {
+  const layer: StrokeHitLayer = {
     strokes: [
       { tool: "pencil", size: 5, points: [{ x: 10, y: 10 }] },
       { tool: "pencil", size: 5, points: [{ x: 10, y: 10 }] },
@@ -666,7 +667,7 @@ test("findStrokeAt returns the topmost hit and handles missing layers", () => {
 });
 
 test("selectionBounds combines indexed stroke bounds and handles empty selections", () => {
-  const layer = {
+  const layer: StrokeHitLayer = {
     strokes: [
       {
         tool: "pencil",
