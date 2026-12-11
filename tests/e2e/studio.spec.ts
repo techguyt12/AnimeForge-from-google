@@ -181,6 +181,33 @@ test("Project Library saves and reopens the complete project record", async ({ p
   await expect(libraryDialog).not.toHaveClass(/open/);
 });
 
+test("unreadable local recovery backups are kept unless the user deletes them", async ({ page }) => {
+  const invalidBackup = "{not-json";
+  await page.addInitScript((raw) => {
+    localStorage.setItem("animeforge.drawing-project.recovery.v1", raw);
+  }, invalidBackup);
+
+  await page.goto("/");
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await expect(page.locator("#modalTitle")).toHaveText("Local recovery backup could not be opened");
+  await expect(page.locator("#modalText")).toContainText("has NOT been deleted");
+  await expect(page.locator("#modalCancel")).toHaveText("Keep backup");
+  await page.locator("#modalCancel").click();
+
+  const retained = await page.evaluate(() =>
+    localStorage.getItem("animeforge.drawing-project.recovery.v1")
+  );
+  expect(retained).toBe(invalidBackup);
+
+  await page.reload();
+  await expect(page.locator("#confirmModal")).toHaveClass(/open/);
+  await page.locator("#modalConfirm").click();
+  const removed = await page.evaluate(() =>
+    localStorage.getItem("animeforge.drawing-project.recovery.v1")
+  );
+  expect(removed).toBeNull();
+});
+
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
