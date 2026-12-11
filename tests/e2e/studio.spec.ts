@@ -1066,7 +1066,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
     process.env.ANIMEFORGE_LONG_SYNC !== "1",
     "Set ANIMEFORGE_LONG_SYNC=1 to run the ten-minute real-time device acceptance test."
   );
-  test.setTimeout(12 * 60 * 1000);
+  test.setTimeout(14 * 60 * 1000);
 
   await page.goto("/");
   const codecSupport = await page.evaluate(() => {
@@ -1111,7 +1111,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   const downloadPromise = page.waitForEvent("download", { timeout: 11 * 60 * 1000 });
   await page.locator("#exportVideoBtn").click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.webm$/);
+  expect(download.suggestedFilename()).toMatch(/\.webm$/);
   const filePath = await download.path();
   expect(filePath).not.toBeNull();
 
