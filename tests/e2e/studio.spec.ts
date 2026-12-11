@@ -1571,3 +1571,46 @@ test("Command Palette, saved workspace presets, collapsible scene panels, and co
 });
 
 
+
+
+test("a reference image import finishing after a project switch is discarded", async ({ page }) => {
+  await page.goto("/?autostart=1");
+  await expect(page.locator("#stageCanvas")).toBeVisible();
+
+  await page.evaluate(() => {
+    const original = window.createImageBitmap.bind(window);
+    const gate = { started: false, release: null as (() => void) | null };
+    (window as unknown as { __referenceDecodeGate: typeof gate }).__referenceDecodeGate = gate;
+    window.createImageBitmap = (async (...args: Parameters<typeof createImageBitmap>) => {
+      gate.started = true;
+      await new Promise<void>((resolve) => { gate.release = resolve; });
+      return original(...args);
+    }) as typeof createImageBitmap;
+  });
+
+  await page.locator("#referenceFileInput").setInputFiles({
+    name: "late-reference.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZsAAAAASUVORK5CYII=",
+      "base64"
+    ),
+  });
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as { __referenceDecodeGate: { started: boolean } }).__referenceDecodeGate.started
+  )).toBe(true);
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+  await expect(page.locator("#projectName")).toHaveValue("Bouncing ball · editable sample");
+
+  await page.evaluate(() => {
+    const gate = (window as unknown as { __referenceDecodeGate: { release: (() => void) | null } }).__referenceDecodeGate;
+    gate.release?.();
+    gate.release = null;
+  });
+
+  await expect(page.locator("#referenceList")).toContainText("No reference guides yet.");
+  await expect(page.locator("#toast")).toContainText("active project changed");
+  await expect(page.locator("#referenceList")).not.toContainText("late-reference");
+});
