@@ -1775,7 +1775,10 @@ test("Focused workspace groups secondary tools, contextualizes Inspector setting
   await page.locator('.toolbar [data-tool="bucket"]').click();
   await expect(page.locator('#tabDraw [data-tool-scope="bucket"]')).toBeVisible();
   await expect(page.locator('#tabDraw [data-tool-scope="line rectangle ellipse"]')).toBeHidden();
-  await page.locator('.toolbar [data-tool="wand"]').click();
+  // Magic Wand is intentionally grouped under Selection tools; open its flyout first.
+  await page.locator("#selectionToolGroup > summary").click();
+  await expect(page.locator('#selectionToolGroup [data-tool="wand"]')).toBeVisible();
+  await page.locator('#selectionToolGroup [data-tool="wand"]').click();
   await expect(page.locator('#tabDraw [data-tool-scope="bucket"]')).toBeHidden();
   await expect(page.locator('#tabDraw [data-tool-scope="text eyedropper pan wand"]')).toBeVisible();
 
