@@ -8,8 +8,6 @@ import {
   MAX_PROJECT_FILE_BYTES,
   MAX_LAYERS_PER_FRAME,
   MAX_FRAME_LAYER_CELLS,
-  MAX_TOTAL_STROKES,
-  MAX_TOTAL_POINTS,
   RESOLUTION_PRESETS,
   stabilizePoints,
   constrainShapePoint,
@@ -36,7 +34,6 @@ import {
   clampAudioClip,
   audioSampleTimeForFrame,
   buildAudioPlaybackSchedule,
-  normalizeAudioTracks,
   resolveFontCss,
   extractMagicWandRegion,
 } from "./logic.ts";
@@ -72,6 +69,8 @@ import {
   MAX_PROJECT_DECODED_AUDIO_BYTES,
   MAX_PROJECT_PACKAGE_BYTES,
 } from "./storage.ts";
+import { normalizeStudioProject } from "./domain/projectNormalization.ts";
+import { validateStudioProject } from "./domain/projectValidation.ts";
 import type { StrokePoint, StudioStroke } from "./domain/constants.ts";
 import type {
   AnimationFrame,
@@ -277,7 +276,9 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   window.__ANIMEFORGE_PERF__={snapshot:performanceSummary,reset(){Object.assign(perf,{renders:0,lastRenderMs:0,totalRenderMs:0,maxRenderMs:0,cacheHits:0,cacheMisses:0,cacheEvictions:0,cacheInvalidations:0,thumbnailCacheHits:0,thumbnailCacheMisses:0,thumbnailCacheEvictions:0});}};
   function clone(value){return JSON.parse(JSON.stringify(value));}
-  function normalizeProject(data: StudioProjectInput): StudioProjectDocument {if(data.project_id===undefined)data.project_id=makeId("project");if(!Array.isArray(data.groups))data.groups=[];if(!Array.isArray(data.references))data.references=[];data.audioTracks=normalizeAudioTracks(data.audioTracks,data.audio);data.audio=data.audioTracks[0]||null;for(const group of data.groups){if(typeof group.visible!=="boolean")group.visible=true;if(typeof group.collapsed!=="boolean")group.collapsed=false;if(typeof group.name!=="string"||!group.name)group.name="Layer group";if(group.parentId===undefined)group.parentId=null;}for(const ref of data.references){if(typeof ref.visible!=="boolean")ref.visible=true;if(typeof ref.locked!=="boolean")ref.locked=false;if(typeof ref.flipX!=="boolean")ref.flipX=false;if(!Number.isFinite(ref.opacity))ref.opacity=.35;if(!Number.isFinite(ref.x))ref.x=0;if(!Number.isFinite(ref.y))ref.y=0;if(!Number.isFinite(ref.width))ref.width=320;if(!Number.isFinite(ref.height))ref.height=180;if(!Number.isFinite(ref.assetWidth))ref.assetWidth=ref.width;if(!Number.isFinite(ref.assetHeight))ref.assetHeight=ref.height;}for(const frame of data.frames||[]){if(!frame.viseme)frame.viseme="rest";for(const layer of frame.layers||[]){if(typeof layer.locked!=="boolean")layer.locked=false;if(typeof layer.alphaLock!=="boolean")layer.alphaLock=false;if(typeof layer.clipToBelow!=="boolean")layer.clipToBelow=false;if(!layer.fx||typeof layer.fx!=="object")layer.fx={blurPx:0,brightness:100};if(!layer.blendMode)layer.blendMode="source-over";if(layer.groupId===undefined)layer.groupId=null;if(!Number.isFinite(layer.opacity))layer.opacity=1;}}return data as StudioProjectDocument;}
+  function normalizeProject(data: unknown): StudioProjectDocument {
+    return normalizeStudioProject(data, makeId);
+  }
   function registerReferenceAssets(data: Pick<StudioProjectDocument, "references">): void {for(const ref of data.references||[])if(typeof ref.dataUrl==="string")referenceAssetStore.set(ref.id,ref.dataUrl);}
   function historySnapshot(){const copy=clone(project);copy.references=(copy.references||[]).map(ref=>{const metadata={...ref};delete metadata.dataUrl;return metadata;});return JSON.stringify(copy);}
   function hydrateHistorySnapshot(raw){const data=JSON.parse(raw);data.references=(data.references||[]).map(ref=>{const dataUrl=referenceAssetStore.get(ref.id);if(!dataUrl)throw new Error(`Reference image asset ${ref.id} is unavailable in undo history.`);return{...ref,dataUrl};});return data;}
@@ -3261,83 +3262,10 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       updateZoom(zoom+(e.deltaY<0?15:-15));
     }
   },{passive:false});
-  function validateProject(data: StudioProjectDocument): boolean {
-    if(!data||data.schema!==SCHEMA||data.schema_version!==VERSION)throw new Error("This is not a supported AnimeForge Drawing Studio project.");
-    if(typeof data.project_id!=="string"||!data.project_id||data.project_id.length>128)throw new Error("Project identity is invalid.");
-    const cw=data.canvas?.width,ch=data.canvas?.height;
-    if(!Number.isInteger(cw)||!Number.isInteger(ch)||cw<320||cw>3840||ch<240||ch>2160)throw new Error("Canvas resolution must be between 320×240 and 3840×2160.");
-    if(data.canvas.background!==undefined&&!/^#[0-9a-f]{6}$/i.test(data.canvas.background))throw new Error("Canvas background must be a six-digit hex colour.");
-    if(!Number.isInteger(data.fps)||data.fps<1||data.fps>60)throw new Error("Project frame rate must be between 1 and 60 FPS.");
-    if(!Array.isArray(data.frames)||!data.frames.length)throw new Error("Project must contain at least one frame.");
-    if(data.frames.length>MAX_FRAMES)throw new Error("Project exceeds the "+MAX_FRAMES+"-frame limit.");
-    if(data.groups!==undefined&&(!Array.isArray(data.groups)||data.groups.length>500))throw new Error("Project has invalid layer groups.");
-    if(data.references!==undefined&&(!Array.isArray(data.references)||data.references.length>8))throw new Error("Project can contain at most 8 reference images.");
-    let referenceBytes=0,referencePixels=0,frameLayerCells=0,totalStrokes=0,totalPoints=0;
-    const referenceIds=new Set();
-    for(const ref of data.references||[]){
-      if(typeof ref.id!=="string"||!ref.id||referenceIds.has(ref.id)||typeof ref.name!=="string"||typeof ref.dataUrl!=="string"||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(ref.dataUrl)||ref.dataUrl.length>900000)throw new Error("A reference image has invalid image data.");
-      referenceIds.add(ref.id);referenceBytes+=ref.dataUrl.length;referencePixels+=ref.assetWidth*ref.assetHeight;
-      if(![ref.x,ref.y,ref.width,ref.height,ref.opacity,ref.assetWidth,ref.assetHeight].every(Number.isFinite)||ref.assetWidth<1||ref.assetHeight<1||ref.assetWidth>1600||ref.assetHeight>1600||ref.width<=0||ref.height<=0||ref.width>1920||ref.height>1080||ref.opacity<0||ref.opacity>1)throw new Error("A reference image has invalid position or size.");
-      if(ref.visible!==undefined&&typeof ref.visible!=="boolean")throw new Error("Reference visibility must be boolean.");
-      if(ref.locked!==undefined&&typeof ref.locked!=="boolean")throw new Error("Reference lock state must be boolean.");
-      if(ref.flipX!==undefined&&typeof ref.flipX!=="boolean")throw new Error("Reference flip state must be boolean.");
-    }
-    if(referenceBytes>1250000)throw new Error("Reference images exceed the project storage limit.");
-    if(referencePixels>8000000)throw new Error("Reference images exceed the decoded-pixel budget.");
-    if(data.audioTracks!==undefined&&(!Array.isArray(data.audioTracks)||data.audioTracks.length>4))throw new Error("Project can have at most 4 audio tracks.");
-    const tools=new Set(["pencil","eraser","line","rectangle","ellipse","fill","text","wand"]);
-    const blendModes=new Set(["source-over","multiply","screen","overlay","darken","lighten"]);
-    const brushStyles=new Set(["pencil","ink","marker","charcoal","airbrush","calligraphy","smudge"]);
-    const fillTypes=new Set(["solid","gradient"]);
-    const gradientDirections=new Set(["horizontal","vertical","diagonal"]);
-    let expectedIds=null;
-    for(const frame of data.frames){
-      if(!frame||typeof frame!=="object")throw new Error("Project contains an invalid frame.");
-      if(frame.duration!==undefined&&(!Number.isInteger(frame.duration)||frame.duration<1||frame.duration>48))throw new Error("Frame exposure must be between 1 and 48 frames.");
-      if(!Array.isArray(frame.layers)||!frame.layers.length)throw new Error("Each frame must contain at least one layer.");
-      if(frame.layers.length>MAX_LAYERS_PER_FRAME)throw new Error("A frame cannot contain more than "+MAX_LAYERS_PER_FRAME+" layers.");
-      frameLayerCells+=frame.layers.length;
-      if(frameLayerCells>MAX_FRAME_LAYER_CELLS)throw new Error("Project exceeds the "+MAX_FRAME_LAYER_CELLS.toLocaleString()+" frame-layer limit.");
-      if(frame.layers.some(layer=>!layer||typeof layer!=="object"))throw new Error("Project contains an invalid layer.");
-      const ids=frame.layers.map(layer=>layer.id);
-      if(ids.some(id=>typeof id!=="string"||!id)||new Set(ids).size!==ids.length)throw new Error("Layer IDs must be unique non-empty strings.");
-      if(expectedIds&&JSON.stringify(ids)!==JSON.stringify(expectedIds))throw new Error("All frames must use the same layer order in this alpha editor.");
-      expectedIds=ids;
-      for(const layer of frame.layers){
-        if(layer.blendMode!==undefined&&!blendModes.has(layer.blendMode))throw new Error("Layer has an unsupported blend mode.");
-        if(layer.groupId!==undefined&&layer.groupId!==null&&typeof layer.groupId!=="string")throw new Error("Layer group ID is invalid.");
-        if(layer.visible!==undefined&&typeof layer.visible!=="boolean")throw new Error("Layer visibility must be boolean.");
-        if(layer.locked!==undefined&&typeof layer.locked!=="boolean")throw new Error("Layer lock state must be boolean.");
-        if(!Number.isFinite(layer.opacity)||layer.opacity<0||layer.opacity>1)throw new Error("Layer opacity must be between 0 and 1.");
-        if(!Array.isArray(layer.strokes))throw new Error("A layer has invalid stroke data.");
-        totalStrokes+=layer.strokes.length;
-        if(totalStrokes>MAX_TOTAL_STROKES)throw new Error("Project exceeds the "+MAX_TOTAL_STROKES.toLocaleString()+"-stroke limit.");
-        for(const stroke of layer.strokes){
-          if(!stroke||typeof stroke!=="object"||!tools.has(stroke.tool)||!Array.isArray(stroke.points)||stroke.points.length>200000||!Number.isFinite(stroke.size)||stroke.size<1||stroke.size>200)throw new Error("A stroke has invalid or excessive data.");
-          totalPoints+=stroke.points.length;
-          if(totalPoints>MAX_TOTAL_POINTS)throw new Error("Project exceeds the "+MAX_TOTAL_POINTS.toLocaleString()+"-point limit.");
-          if(stroke.brushStyle!==undefined&&!brushStyles.has(stroke.brushStyle))throw new Error("A stroke has an unsupported brush preset.");
-          if(stroke.opacity!==undefined&&(!Number.isFinite(stroke.opacity)||stroke.opacity<0.05||stroke.opacity>1))throw new Error("Stroke opacity must be between 0.05 and 1.");
-          if(stroke.softness!==undefined&&(!Number.isFinite(stroke.softness)||stroke.softness<0||stroke.softness>1))throw new Error("Stroke softness must be between 0 and 1.");
-          if(stroke.rotationDeg!==undefined&&!Number.isFinite(stroke.rotationDeg))throw new Error("Stroke rotation must be finite.");
-          if(stroke.fontSize!==undefined&&(!Number.isFinite(stroke.fontSize)||stroke.fontSize<8||stroke.fontSize>240))throw new Error("Text font size must be between 8 and 240.");
-          if(stroke.fontFamily!==undefined&&typeof stroke.fontFamily!=="string")throw new Error("Stroke font family must be string.");
-          if(stroke.fontWeight!==undefined&&typeof stroke.fontWeight!=="string")throw new Error("Stroke font weight must be string.");
-          if(stroke.text!==undefined&&(typeof stroke.text!=="string"||stroke.text.length>2000))throw new Error("Stroke text value is invalid.");
-          if(stroke.stabilizer!==undefined&&(!Number.isFinite(stroke.stabilizer)||stroke.stabilizer<0||stroke.stabilizer>0.8))throw new Error("Stroke stabilizer must be between 0 and 0.8.");
-          if(stroke.fillType!==undefined&&!fillTypes.has(stroke.fillType))throw new Error("A stroke has an unsupported fill style.");
-          if(stroke.gradientDirection!==undefined&&!gradientDirections.has(stroke.gradientDirection))throw new Error("A stroke has an unsupported gradient direction.");
-          for(const key of ["color","fillColor","fillEndColor"]){if(stroke[key]!==undefined&&!/^#[0-9a-f]{6}$/i.test(stroke[key]))throw new Error("A stroke contains an invalid colour.");}
-          for(const point of stroke.points){
-            if(!point||typeof point!=="object"||!Number.isFinite(point.x)||!Number.isFinite(point.y)||Math.abs(point.x)>100000||Math.abs(point.y)>100000)throw new Error("A stroke contains invalid coordinates.");
-            if(point.pressure!==undefined&&(!Number.isFinite(point.pressure)||point.pressure<0||point.pressure>1))throw new Error("A stroke contains invalid pen pressure.");
-          }
-        }
-      }
-    }
-    return true;
+  function validateProject(data: StudioProjectDocument): true {
+    return validateStudioProject(data);
   }
-  function loadNormalizedProject(rawObj: StudioProjectInput): void {
+  function loadNormalizedProject(rawObj: unknown): void {
     const data=normalizeProject(rawObj);validateProject(data);
     stopPlayback();stopPlaybackAudio();resetAudioRuntime();setViewAngle(0);
     clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
