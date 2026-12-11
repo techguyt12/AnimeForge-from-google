@@ -1192,8 +1192,20 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
         reject(error);
       };
 
+      video.addEventListener("ratechange", () => {
+        log(`playback rate changed to ${video.playbackRate}x`);
+      });
       video.addEventListener("loadedmetadata", () => {
-        log(`metadata loaded; duration metadata=${video.duration}, playbackRate=${video.playbackRate}`);
+        log(`metadata loaded; duration metadata=${video.duration}, initial playbackRate=${video.playbackRate}`);
+        // Chromium can reset playbackRate while initializing newly loaded media.
+        // Apply the acceleration after metadata is available, then verify it
+        // before starting the endpoint-measurement playback.
+        video.playbackRate = 16;
+        if (Math.abs(video.playbackRate - 16) > 0.01) {
+          fail(new Error(`Could not set accelerated video analysis playback to 16x; actual playbackRate=${video.playbackRate}.`));
+          return;
+        }
+        log(`accelerated playback configured at ${video.playbackRate}x`);
         void video.play().catch((error: unknown) => {
           fail(error instanceof Error ? error : new Error(String(error)));
         });
