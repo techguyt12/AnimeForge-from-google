@@ -216,6 +216,7 @@ export function validateStudioProject(data: StudioProjectDocument): true {
           !tools.has(stroke.tool) ||
           !Array.isArray(stroke.points) ||
           stroke.points.length > 200000 ||
+          typeof stroke.size !== "number" ||
           !Number.isFinite(stroke.size) ||
           stroke.size < 1 ||
           stroke.size > 200
