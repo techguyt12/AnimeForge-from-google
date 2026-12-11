@@ -391,3 +391,13 @@ body.pure-white-canvas .stage-area{background:#ffffff!important}
   .inspector-tab,.preset-pill,.layer-controls button{min-height:38px}
   .stagebar button,.menu-btn{min-height:34px}
 }
+
+/* Folded phone header: retain every primary action without horizontal clipping. */
+@media(max-width:380px){
+  .topbar{padding-left:4px;padding-right:4px;gap:2px}
+  #afStudioHomeBtn{padding:4px 5px!important;font-size:9px!important;min-height:32px;max-width:46px}
+  .project-title{min-width:30px;flex:0 1 54px;max-width:54px}
+  .project-title input{padding:2px 3px;font-size:9px}
+  .top-menus{gap:2px}
+  .top-menus .menu-btn,#saveProjectBtn{padding:4px 4px!important;font-size:9.5px!important;min-height:32px}
+}
