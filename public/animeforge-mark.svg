@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 96" role="img" aria-labelledby="title desc">
+  <title id="title">AnimeForge symbol</title>
+  <desc id="desc">An angular mountain-shaped letter A in a cyan-to-blue gradient.</desc>
+  <defs>
+    <linearGradient id="forge" x1="12" y1="14" x2="112" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#62f3ee"/>
+      <stop offset=".48" stop-color="#27c9ed"/>
+      <stop offset="1" stop-color="#2878ff"/>
+    </linearGradient>
+    <linearGradient id="facet" x1="48" y1="42" x2="93" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8af8ee"/>
+      <stop offset="1" stop-color="#168cff"/>
+    </linearGradient>
+  </defs>
+  <path d="M7 84 48.1 15.3c2-3.3 4.9-3.3 6.9 0L105 84H76.5L52 45.2 28.8 84H7Z" fill="url(#forge)"/>
+  <path d="m47.7 84 17.4-27.2L83.2 84H65.8l-.9-1.6-.9 1.6H47.7Z" fill="url(#facet)"/>
+  <path d="m52 45.2 9.1 14.4-9.5 14.8-8.9-14.7L52 45.2Z" fill="#0d1725" opacity=".92"/>
+</svg>

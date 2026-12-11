@@ -1,15 +1,17 @@
 {
-  "name": "react-example",
+  "name": "animeforge-google-studio",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "node server.ts",
+    "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "bun test ./src/studio/logic.test.ts ./src/studio/projectPackage.test.ts ./src/studio/webmAudioMix.test.ts",
+    "test:e2e": "playwright test",
+    "check": "bun run lint && bun run test && bun run build"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
@@ -23,7 +25,8 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "ws": "^8.23.2"
+    "ws": "^8.23.2",
+    "mediabunny": "^1.66.6"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
@@ -34,6 +37,7 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "@types/express": "^4.17.21",
+    "@playwright/test": "^1.65.2"
   }
 }

@@ -1,121 +1,76 @@
-# AnimeForge — Drawing Studio alpha (v0.9.1)
+# AnimeForge Google Studio prototype
 
-AnimeForge is an open-source 2D animation studio designed to grow from hand-drawn frame animation and stick figures into an AI-assisted, programmable production platform.
+A separate TypeScript/Vite/Express prototype created in Google AI Studio. This repository is currently a **donor project and repair workspace**, not the primary AnimeForge application.
 
-**Create by drawing. Create by describing. Create by code.**
+The actual Studio UI is served from the root `index.html`. Its drawing/timeline logic and supporting features live under `src/studio/`. `server.ts` provides the optional server-side Gemini AI Director endpoint and local WebSocket collaboration.
 
-The AI ambition is not to return only a finished video: it should produce an editable animation project that artists can open, inspect and change. AI Director and provider integrations are still planned; manual editing remains the priority.
+## Current architecture
 
-## What works in v0.9.1
+- Browser Studio: root `index.html` with TypeScript modules in `src/studio/`.
+- Dev server: Express + Vite middleware, started by `bun run dev`.
+- Production server: Express serves the Vite `dist/` build, started by `bun run start`.
+- AI Director: server-side `@google/genai`; the browser never receives the Gemini API key.
+- Project recovery and library: project documents in browser storage / IndexedDB; original audio files are held as separate IndexedDB Blob assets and referenced by asset ID.
 
-- Local browser Drawing Studio, launched using `stickmotion studio`.
-- Editable eight-frame bouncing-ball starter project, with separate ground and character layers, available from the `Sample` button.
-- Pencil, ink-pen and marker presets; pencil/eraser stroke stabilisation; line, rectangle and ellipse tools.
-- Solid and linear-gradient fills for rectangles and ellipses, with horizontal, vertical and diagonal direction.
-- Editable canvas background colour and single-frame PNG export.
-- Pressure-aware freehand input where browser stylus APIs expose pressure.
-- Single-stroke selection, Shift-click multi-selection and polygon lasso selection.
-- Move selected strokes, resize a selection using its lower-right transform handle, duplicate, delete, copy and paste.
-- Editable vector-stroke layers with visibility, lock, opacity and blend modes: Normal, Multiply, Screen, Overlay, Darken and Lighten.
-- Active-layer cel strip shows which frames contain drawings on that layer and jumps to a frame when a cell is selected.
-- Logical layer groups with create, rename, collapse, visibility and per-layer group assignment.
-- Layer reordering and duplication across all animation frames, preserving the shared layer order.
-- Merge down for compatible layers: normal blend, 100% opacity and no eraser strokes. Unsafe merges are blocked to avoid changing the artwork.
-- Frame-by-frame timeline: add, duplicate, delete, select, set exposure/hold duration and reorder by drag-and-drop, `Alt+Left` / `Alt+Right` or the Frame properties Earlier / Later buttons. Shift-click selects a range; Ctrl/⌘-click toggles frames. Arrow keys, scrubber, cel strip and Previous/Next navigation select one frame and clear multi-selection. Playback follows the active frame and keeps selection on the playing frame. Hold edits apply to the active frame or all selected frames; the field label shows the selected count. Duplicate, group-reorder, delete, clear the active layer and multi-frame hold edits are one undoable edit.
-- Onion skin, playback, undo/redo, local autosave/recovery and editable JSON project import/export.
-- Browser WebM export, PNG-sequence ZIP export with per-frame hold/FPS manifest, responsive Properties drawer and local-only HTTP server binding.
-- Non-destructive reference-image import for PNG, JPEG and WebP; references can be moved on-canvas, positioned numerically, resized, opacity-adjusted, flipped, hidden, locked and removed. Up to 8 compressed reference images are stored inside the project, with an aggregate 8-million-source-pixel cap; they render behind drawings and are not included in exports.
-- Undo/redo snapshots keep reference image bytes in a shared asset store instead of duplicating the image data in every history entry.
-- Browser recovery now records project identity and save time; oversized drafts retain the previous backup and warn clearly when it may be older or belong to another project.
-- Bounded 24 MiB LRU raster cache for clean vector layers; unchanged layers are rasterised once and reused by canvas preview, onion skin and frame thumbnails.
-- Cache invalidation on drawing edits, transforms, layer merge/delete and project replacement.
-- PNG-sequence export renders a project snapshot through temporary canvases without reading, replacing or evicting the live Studio layer cache; failure cleanup restores the export control and releases the canvases.
-- Live render-time indicator and a console diagnostics snapshot at `window.__ANIMEFORGE_PERF__.snapshot()` (includes layer and thumbnail cache metrics).
-- `OffscreenCanvas` layer buffers where supported, with an HTML canvas fallback.
-- Deterministic StickMotion procedural animation engine, SVG renderer, CLI and optional MP4 generation. Walk and run actions expose travel easing and gait-phase controls.
-
-## Not implemented yet
-
-- Full multi-layer timeline track grid, raster-based brushes, smudge, blur, flood-fill bucket, alpha lock, clipping masks and nested groups. (The current cel strip shows one selected layer at a time; frame selection operates on whole frames.)
-- Video reference import, rotoscoping and animated reference sequences. Still-image references are now supported.
-- Audio tracks, waveform editing, voice recording, sound mixing and lip-sync.
-- Character rig editor, advanced IK, motion capture and editable procedural action tracks in Drawing Studio.
-- AI Director, local model management, API-provider settings, ComfyUI adapter and cloud generation.
-- Public REST API, Python SDK, MCP server and plugin marketplace.
-- Native Android and Windows desktop packages.
+The React entry files are currently unused scaffold code. They do not render the main Studio.
 
 ## Requirements
 
-- Python 3.10 or newer.
-- A current browser (Chrome or Edge recommended).
-- No required third-party Python packages for Drawing Studio.
-- Browser storage enabled for local draft recovery. Export important project files regularly.
+- Bun (recommended; the repository commits `bun.lock`).
+- A modern browser with Canvas and WebCodecs support for video export.
+- Optional Gemini API key for AI Director.
 
-## Windows PowerShell setup
+## Run locally
 
-From the project directory:
+1. Copy `.env.example` to `.env`.
+2. Add your Gemini API key to `GEMINI_API_KEY` only when you intend to use AI Director.
+3. Install and start:
 
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe -m stickmotion.cli studio
+```bash
+bun install
+bun run dev
 ```
 
-Or run the setup script for environment creation, tests and launch:
+The development server binds to `127.0.0.1` by default. Open the local address printed by the server.
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-.\bootstrap.ps1
+Production build and preview:
+
+```bash
+bun run lint
+bun run test
+bun run build
+bun run start
 ```
 
-The policy change applies only to the current PowerShell process.
+For an intentional deployment, configure `HOST=0.0.0.0` at the platform boundary and protect the app with the platform's authentication/access controls. Do not expose this prototype as an unrestricted public service.
 
-## Drawing Studio controls
+## Current feature inventory (source-level)
 
-| Action | Control |
-|---|---|
-| Pencil / Eraser | `B` / `E` |
-| Eyedropper / Pan | `I` (`Shift`+click for fill colour) / `H` (or middle-mouse drag) |
-| Brush size | `[` / `]` |
-| Zoom / Fit canvas | `Ctrl+Wheel`, zoom slider (25%–400%), or `Fit` |
-| Guide grid / Symmetry / Onion skin | `Grid` (Off / Thirds / 48px) · `Symmetry` (Off / Vertical / Horizontal) · `Onion` (tinted prev/next) |
-| Constrain line / shape | Hold `Shift` while drawing Line (45° snap), Rectangle (square), or Ellipse (circle) |
-| Timeline scrubber & loop | Scrub slider and `Loop` / `Once` toggle in timeline header |
-| Frame selection | Shift-click range; Ctrl/⌘-click toggle; ordinary frame navigation selects only its destination |
-| Frame hold | Sets the active frame's exposure, or every selected frame's exposure |
-| Select / Move | `V` |
-| Lasso select | `L`, then drag a polygon around strokes |
-| Add/remove from selection | `Shift` + click |
-| Resize / transform selection | Drag the lower-right selection handle, or use Flip H/V & Apply colour/size |
-| Copy / Paste | `Ctrl+C` / `Ctrl+V` |
-| Duplicate / Delete | `Ctrl+D` / `Delete` |
-| Clear active layer (current frame) | `Clear layer` in timeline bar |
-| Undo / Redo | `Ctrl+Z` / `Ctrl+Y` |
-| Playback | `Space` |
-| Previous / next frame | Left / right arrows |
-| Layer lock | Lock icon in layer row |
-| Import reference image | Reference images → Import |
-| Move / resize reference image | Select reference, press `R`, drag image to move or corner handle to resize (`Shift` for free aspect) |
-| Adjust reference | Reference image position, size, opacity and flip controls |
-| Layer order | Up / down buttons in layer row |
-| Layer blend mode | Blend dropdown in layer row |
-| Layer groups | `+ Group` |
-| Merge down | `Merge down` (only safe compatible layers) |
+- Drawing tools, layers, frame timeline and X-sheet workflows.
+- Camera keyframe helpers and a 2D inverse-kinematics rig model.
+- Audio track UI, waveform analysis, clip timing controls and microphone capture.
+- AI Director storyboard generation with an editable preview before applying a plan.
+- GIF, WebM, SVG sequence, sprite-sheet and MP4 export paths.
+- WebSocket room presence, cursors and project snapshot synchronization.
+- Browser IndexedDB project library helpers.
+- Durable audio media assets with SHA-256 integrity checks, portable `.animeforge` project packages, package import/export and missing-media relinking for legacy JSON projects.
 
-## Project format and compatibility
+This list describes code present in the repository. It does **not** claim each workflow has passed end-to-end acceptance testing.
 
-The v1 envelope remains `schema: "animeforge.drawing-project"`, `schema_version: 1`. New layer properties (`locked`, `blendMode`, `groupId`), project `groups` and the top-level still-image `references` collection are optional, so older projects without references are normalised to an empty collection on import. Layers still contain editable vector strokes; the format is not yet a full raster-cel or audio format. See [docs/DRAWING_PROJECT_FORMAT.md](docs/DRAWING_PROJECT_FORMAT.md).
+## Known limitations and safety boundaries
 
-## Privacy and performance
+- Audio imported or recorded on the parity branch is stored as a Blob in a separate IndexedDB asset store, linked from the project by `assetId` and protected by SHA-256 verification. New `.animeforge` downloads contain a manifest, the project JSON and any available `assets/audio/<asset-id>.<extension>` files. Legacy `.animeforge.json` files remain importable, but because the old format never contained source bytes, those tracks are marked missing and must be relinked. Audio files are limited to 64 MiB each, decoded buffers to 96 MiB per track, and portable packages to 256 MiB. Failed IndexedDB writes abort the full asset batch and are surfaced to the user; safe automatic garbage collection is not implemented, so old asset records are deliberately retained. Remote collaboration does not currently transfer audio media.
+- Remote collaboration is intentionally disabled when the server binds to a non-loopback host. Local collaboration connections must pass same-origin checks. Secure authenticated remote rooms are not implemented yet.
+- The Studio scripting console runs trusted code in the page context. It is not a sandbox. Only run scripts you have written or reviewed and trust.
+- AI Director is rate-limited per server-side client address and its returned storyboard is validated before the browser receives it. For a public deployment, still use an authenticated platform boundary and monitor provider usage.
+- The project format is labelled `animeforge.drawing-project` version 1 but contains donor-only audio, rig and camera extensions not yet defined by the main repository's version-1 project contract. Do not assume lossless interchange with the primary AnimeForge app until the shared schema and migrations are agreed.
+- MP4 export is being repaired against Mediabunny. Browser codec support varies; unsupported devices must receive a clear error/fallback.
+- CI runs a frozen-lockfile install, TypeScript typecheck, utility and ZIP-package unit tests, a production build, and Playwright browser/server integration tests. The current verified run (commit `7788058055237c1debc3f09776d45b4da2cf65c0`) passed 25 unit tests and all 14 browser/server tests. Coverage includes project round-trip, portable audio package save/import in a fresh browser profile, Project Library audio restore, legacy JSON relinking, audio Undo/Redo, imports during track/project switches, out-of-order microphone permission responses, microphone cleanup when recorder setup fails, and a simulated IndexedDB quota failure that preserves the existing track. The latest follow-up still needs the user's Windows run. CI does not yet certify every audio codec, multi-hour sync, collaboration media transfer or real MP4 playback on every target device.
 
-Draft recovery uses browser `localStorage` in the current browser profile and is not uploaded. When a draft exceeds the local recovery limit, an older backup is retained and the recovery prompt identifies it as older or from a different project. Browser recovery is not a durable backup: download `.animeforge.json` files regularly. The server binds to `127.0.0.1` by default.
+## Relationship to the main AnimeForge repository
 
-4 GB / 8 GB / 16 GB device tiers remain engineering targets, not certified minimums. The current editor is a browser-based desktop alpha; native Android RAM, latency and rendering must be benchmarked on physical devices before claiming support. The 24 MiB layer cache is capped and LRU-evicted; its render-time indicator is a measurement on your current browser/device, not a universal benchmark.
+The primary project is [techguyt12/AnimeForge](https://github.com/techguyt12/AnimeForge). It is a Python-packaged application with its own engine, CLI and browser Studio. This repository must not replace that application wholesale.
 
-## Feedback loop
+The intended path is to repair and verify donor features in isolation, then port compatible capabilities into the primary Studio through a shared project schema, explicit migrations, and regression tests. Preserve the main project's existing renderer, CLI, project import/export, offline recovery and timeline behavior.
 
-See [docs/FEEDBACK_LOOP.md](docs/FEEDBACK_LOOP.md). Each iteration should reproduce feedback, define acceptance checks, implement, run regression tests and a render smoke test, package the release and record unfinished work.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+See [the donor audit and integration gates](docs/GOOGLE_STUDIO_AUDIT.md) for the current source review.
