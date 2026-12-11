@@ -4110,23 +4110,43 @@ import {
       for(const item of audioSourcesToSchedule){
         item.source.start(audioStartTime+item.entry.timelineStartSec,item.entry.bufferStartSec,item.entry.durationSec);
       }
-      const frameMs=1000/project.fps;
       const exportStart=performance.now();
+      const waitUntilTimelineSec=async(targetSec)=>{
+        if(audioCtx){
+          const targetAudioTime=audioStartTime+targetSec;
+          while(audioCtx.currentTime<targetAudioTime){
+            const remainingMs=(targetAudioTime-audioCtx.currentTime)*1000;
+            await sleep(Math.max(1,Math.min(8,remainingMs)));
+          }
+        }else{
+          await sleep(Math.max(0,exportStart+targetSec*1000-performance.now()));
+        }
+      };
+
+      // Opus final packets can end a little before the recorder's stop time.
+      // Capture one final video frame near that audio-tail boundary so the two
+      // encoded tracks finish together. AudioContext is the master clock when
+      // audio is present; performance.now() is used for silent video exports.
+      const finalFrameLeadSec=hasAudioTracks?0.05:0.01;
+      const finalVideoFrameTime=Math.max(0,totalExportSec-finalFrameLeadSec);
       let step=0;
 
       for(let i=0;i<project.frames.length;i++){
         for(let hold=0;hold<(project.frames[i].duration||1);hold++){
-          drawFrameInto(ctx,i,1,true,true,false,true);
-          requestFrame();
+          const frameTimeSec=step/Math.max(1,project.fps||12);
+          if(frameTimeSec<finalVideoFrameTime){
+            await waitUntilTimelineSec(frameTimeSec);
+            drawFrameInto(ctx,i,1,true,true,false,true);
+            requestFrame();
+          }
           step++;
-          const waitMs=Math.max(0,exportStart+step*frameMs-performance.now());
-          await sleep(waitMs);
         }
       }
 
-      // The loop's final frame has already been requested and held until
-      // the exact project end. Do not append extra frames here: that would
-      // extend video beyond the audio timeline and create measurable drift.
+      await waitUntilTimelineSec(finalVideoFrameTime);
+      drawFrameInto(ctx,project.frames.length-1,1,true,true,false,true);
+      requestFrame();
+      await waitUntilTimelineSec(totalExportSec);
       if(recorder.state!=="inactive")recorder.stop();
       await stopped;
     }catch(e){
