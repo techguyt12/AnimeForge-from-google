@@ -1054,7 +1054,7 @@ test("long WebM export keeps its audio timeline aligned with the video timeline"
   expect(timing.videoDuration).toBeGreaterThan(9.8);
   expect(timing.audioDuration).toBeGreaterThan(9.5);
   const driftMs = Math.abs(timing.videoDuration - timing.audioDuration) * 1000;
-  expect(driftMs, `WebM audio/video duration drift was ${driftMs.toFixed(2)} ms.`).toBeLessThan(20);
+  expect(driftMs, `WebM audio/video duration drift was ${driftMs.toFixed(2)} ms (video ${timing.videoDuration.toFixed(3)} s, audio ${timing.audioDuration.toFixed(3)} s).`).toBeLessThan(20);
   expect(timing.beforeOffset).toBeLessThan(0.008);
   expect(timing.afterStart).toBeGreaterThan(0.015);
   expect(timing.beforeClipEnd).toBeGreaterThan(0.015);
