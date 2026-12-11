@@ -1,0 +1,418 @@
+.af-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 13, 0.74);
+  backdrop-filter: blur(5px);
+  display: none;
+  place-items: center;
+  z-index: 80;
+  padding: 12px;
+}
+.af-dialog-backdrop.open {
+  display: grid;
+}
+.af-dialog {
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 24px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+}
+.af-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.af-dialog-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.af-dialog-body {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12px;
+  padding-right: 2px;
+}
+.af-dialog textarea,
+.af-dialog input[type="text"],
+.af-dialog select {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 12px;
+}
+.af-dialog textarea.code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  min-height: 150px;
+}
+.af-dialog textarea:focus,
+.af-dialog input[type="text"]:focus,
+.af-dialog select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.af-muted {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.af-plan-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.af-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+}
+.af-list-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.af-list-meta strong {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.af-list-meta span {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.af-btn-row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.af-chip-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.af-chip-btn {
+  font-size: 11px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  min-height: 32px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.af-chip-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent2);
+}
+.af-chip-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent2);
+  font-weight: 650;
+}
+.af-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  gap: 3px;
+}
+.af-seg button {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+  min-height: 32px;
+  background: transparent;
+  color: var(--muted);
+}
+.af-seg button.active {
+  background: var(--accent-soft);
+  color: var(--accent2);
+  font-weight: 650;
+}
+.af-story-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px;
+}
+.af-story-thumb {
+  flex: 0 0 98px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+}
+.af-story-thumb canvas {
+  width: 88px;
+  height: 50px;
+  border-radius: 4px;
+  background: #fff;
+  display: block;
+}
+.af-story-thumb span {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.af-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.af-shortcut-group {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.af-shortcut-group h3 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--accent2);
+}
+.af-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.af-error {
+  color: var(--red);
+  background: rgba(240, 116, 130, 0.12);
+  border: 1px solid rgba(240, 116, 130, 0.4);
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+.af-warning-note {
+  padding: 10px 12px;
+  border: 1px solid rgba(242, 182, 109, 0.35);
+  border-radius: 10px;
+  background: rgba(242, 182, 109, 0.09);
+  color: var(--orange);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.af-peer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+.af-peer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.af-aspect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+}
+.af-aspect-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 8px;
+  border-radius: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  text-align: center;
+  cursor: pointer;
+  min-height: 82px;
+}
+.af-aspect-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent2);
+}
+.af-aspect-box {
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.85;
+}
+.af-field-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-top: 4px;
+}
+.af-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.af-setting-row:first-of-type {
+  border-top: 0;
+  padding-top: 2px;
+}
+.af-setting-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.af-setting-meta strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.af-setting-meta span {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.af-setting-ctrl {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.af-setting-ctrl select {
+  width: auto;
+  min-width: 148px;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.af-setting-ctrl input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.af-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 360px;
+  overflow: auto;
+}
+.af-cmd-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  text-align: left;
+  min-height: 40px;
+}
+.af-cmd-row:hover,
+.af-cmd-row.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.af-cmd-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.af-cmd-cat {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  color: var(--accent2);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+.af-cmd-meta strong {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .af-dialog {
+    padding: 14px;
+    gap: 10px;
+  }
+  .af-dialog-head button {
+    min-height: 38px;
+  }
+  .af-aspect-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .af-setting-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .af-setting-ctrl {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .af-setting-ctrl select {
+    width: 100%;
+  }
+  .af-list-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .af-list-row > div:last-child {
+    justify-content: flex-end;
+  }
+}

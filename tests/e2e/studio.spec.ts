@@ -1510,3 +1510,44 @@ test("Animation Studio fits desktop (1440x900), folded (344x882), and unfolded (
   }
 });
 
+test("Command Palette, saved workspace presets, collapsible scene panels, and contextual inspector work together", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  const ctxBanner = page.locator("#inspectorContextBanner");
+  await expect(ctxBanner).toContainText("Brush");
+
+  // Command Palette via Ctrl+K executes real Studio actions
+  await page.keyboard.press("Control+k");
+  await expect(page.locator("#commandPaletteModal.open")).toBeVisible();
+  const cmdInput = page.locator('#commandPaletteModal input[aria-label="Search studio commands"]');
+  await cmdInput.fill("Enable Onion Skin");
+  await cmdInput.press("Enter");
+  await expect(page.locator("#commandPaletteModal")).not.toHaveClass(/open/);
+  await expect(page.locator("#onionBtn")).toHaveClass(/toggle-on/);
+
+  // Workspace selector switches layout preset, activates tool, and persists across reload
+  await page.locator("#workspaceSelect").selectOption("rigging");
+  await expect(page.locator('#inspector [data-tab="scene"]')).toHaveClass(/active/);
+  await expect(page.locator("#xsheetPanel")).toBeVisible();
+  await expect(ctxBanner).toContainText("2D IK Rig");
+  await expect(page.locator('#tabScene [data-scene-section="rig"]')).not.toHaveClass(/collapsed/);
+  await expect(page.locator('#tabScene [data-scene-section="audio"]')).toHaveClass(/collapsed/);
+
+  // Manual collapsible section toggle in Scene tab
+  await page.locator('#tabScene [data-scene-section="audio"] .section-toggle').click();
+  await expect(page.locator('#tabScene [data-scene-section="audio"]')).not.toHaveClass(/collapsed/);
+
+  // Saved workspace survives reload
+  await page.reload();
+  await expect(page.locator("#workspaceSelect")).toHaveValue("rigging");
+  await expect(page.locator("#xsheetPanel")).toBeVisible();
+
+  // Restore Default resets back to balanced Animation preset
+  await page.locator("#workspaceSelect").selectOption("default");
+  await expect(page.locator("#workspaceSelect")).toHaveValue("animation");
+  await expect(page.locator("#xsheetPanel")).toBeHidden();
+  await expect(page.locator('#inspector [data-tab="draw"]')).toHaveClass(/active/);
+});
+
+

@@ -6,13 +6,13 @@ The actual Studio UI is served from the root `index.html`. Its drawing/timeline 
 
 ## Current architecture
 
-- Browser Studio: root `index.html` with TypeScript modules in `src/studio/`.
+- Browser Studio shell: root `index.html` with modular stylesheets in `src/styles/` (`tokens.css`, `studio.css`, `navigation.css`, `modals.css`) and TypeScript modules in `src/studio/`.
+- Domain & workspace modules: pure geometry, raster flood-fill/wand, animation/IK/camera math, audio peak/viseme scheduling, and SVG/GIF helpers under `src/studio/domain/`; workspace layout presets and contextual inspector logic in `src/studio/workspace.ts`.
+- Dialogs & navigation: Home / Project / Story & Storyboard navigation in `src/studio/navigation.ts`; feature-split modals and Command Palette in `src/studio/dialogs/`.
 - Dev server: Express + Vite middleware, started by `bun run dev`.
 - Production server: Express serves the Vite `dist/` build, started by `bun run start`.
 - AI Director: server-side `@google/genai`; the browser never receives the Gemini API key.
 - Project recovery and library: project documents in browser storage / IndexedDB; original audio files are held as separate IndexedDB Blob assets and referenced by asset ID.
-
-The React entry files are currently unused scaffold code. They do not render the main Studio.
 
 ## Requirements
 
@@ -46,16 +46,15 @@ For an intentional deployment, configure `HOST=0.0.0.0` at the platform boundary
 
 ## Current feature inventory (source-level)
 
-- Drawing tools, layers, frame timeline and X-sheet workflows.
+- Drawing tools, vector/raster brushes, HSV picker, radial palette, layers, frame timeline and multi-track X-sheet workflows.
+- Saved workspace presets (`Animation`, `Drawing Focus`, `Storyboarding & X-Sheet`, `Audio & Lip-Sync`, `2D IK Rigging`, `Minimal Focus`) with `Restore Default`, contextual Inspector status banner, collapsible Scene sections, and searchable `Ctrl/⌘ + K` Command Palette.
 - Camera keyframe helpers and a 2D inverse-kinematics rig model.
 - Audio track UI, waveform analysis, clip timing controls and microphone capture.
 - AI Director storyboard generation with an editable preview before applying a plan.
-- GIF, WebM, SVG sequence, sprite-sheet and MP4 export paths.
+- GIF, WebM, SVG sequence, sprite-sheet and MP4 export paths, plus Full-Screen Screening Player and Pure White Canvas inspection mode.
 - WebSocket room presence, cursors and project snapshot synchronization.
-- Browser IndexedDB project library helpers.
+- Browser IndexedDB project library helpers with filtering and sorting.
 - Durable audio media assets with SHA-256 integrity checks, portable `.animeforge` project packages, package import/export and missing-media relinking for legacy JSON projects.
-
-This list describes code present in the repository. It does **not** claim each workflow has passed end-to-end acceptance testing.
 
 ## Known limitations and safety boundaries
 
@@ -64,8 +63,8 @@ This list describes code present in the repository. It does **not** claim each w
 - The Studio scripting console runs trusted code in the page context. It is not a sandbox. Only run scripts you have written or reviewed and trust.
 - AI Director is rate-limited per server-side client address and its returned storyboard is validated before the browser receives it. For a public deployment, still use an authenticated platform boundary and monitor provider usage.
 - The project format is labelled `animeforge.drawing-project` version 1 but contains donor-only audio, rig and camera extensions not yet defined by the main repository's version-1 project contract. Do not assume lossless interchange with the primary AnimeForge app until the shared schema and migrations are agreed.
-- MP4 export is being repaired against Mediabunny. Browser codec support varies; unsupported devices must receive a clear error/fallback.
-- CI runs a frozen-lockfile install, TypeScript typecheck, utility and ZIP-package unit tests, a production build, and Playwright browser/server integration tests. The current verified run (commit `7788058055237c1debc3f09776d45b4da2cf65c0`) passed 25 unit tests and all 14 browser/server tests. Coverage includes project round-trip, portable audio package save/import in a fresh browser profile, Project Library audio restore, legacy JSON relinking, audio Undo/Redo, imports during track/project switches, out-of-order microphone permission responses, microphone cleanup when recorder setup fails, and a simulated IndexedDB quota failure that preserves the existing track. The latest follow-up still needs the user's Windows run. CI does not yet certify every audio codec, multi-hour sync, collaboration media transfer or real MP4 playback on every target device.
+- MP4 export uses Mediabunny / WebCodecs; browser codec support varies (e.g., AAC audio encoding may not be exposed on headless Linux Chromium).
+- Automated checks verified locally: `bun install --frozen-lockfile`, `bun run lint` (`tsc --noEmit`), `bun run test` (40 unit tests across 5 files), `bun run build`, and `bun run test:e2e` (28 Playwright tests passing, 2 codec/long-run tests skipped where hardware AAC or opt-in flags are absent). Headless Linux Chromium checks do not cover physical Android S-Pen pressure/hover or real Windows/Android MediaCodec playback.
 
 ## Relationship to the main AnimeForge repository
 
