@@ -14,6 +14,11 @@ import {
   extractMagicWandRegion,
   extractWaveformPeaks,
   fileSafeName,
+  pointInPolygon,
+  strokeInsideLasso,
+  distanceToSegment,
+  hitStroke,
+  findStrokeAt,
   interpolateCameraAt,
   interpolateRigAt,
   normalizeAudioTracks,
@@ -446,6 +451,103 @@ test("normalizeAudioTracks migrates legacy single audio and clamps multi-track i
   assert.equal(multi.length, 2);
   assert.equal(multi[1].volume, 1);
   assert.equal(multi[1].muted, true);
+});
+
+test("pointInPolygon uses even-odd containment for lasso polygons", () => {
+  const polygon = [
+    { x: 0, y: 0 },
+    { x: 20, y: 0 },
+    { x: 20, y: 20 },
+    { x: 0, y: 20 },
+  ];
+  assert.equal(pointInPolygon({ x: 10, y: 10 }, polygon), true);
+  assert.equal(pointInPolygon({ x: 30, y: 10 }, polygon), false);
+  assert.equal(pointInPolygon({ x: 10, y: 10 }, []), false);
+});
+
+test("strokeInsideLasso selects contained points and preserves bounds-centre fallback", () => {
+  const polygon = [
+    { x: -5, y: -5 },
+    { x: 5, y: -5 },
+    { x: 5, y: 5 },
+    { x: -5, y: 5 },
+  ];
+  const contained = {
+    tool: "pencil",
+    size: 4,
+    points: [{ x: 0, y: 0 }],
+  };
+  const crossesWithoutContainedEndpoints = {
+    tool: "pencil",
+    size: 4,
+    points: [{ x: -20, y: 0 }, { x: 20, y: 0 }],
+  };
+  const outside = {
+    tool: "pencil",
+    size: 4,
+    points: [{ x: 30, y: 30 }, { x: 40, y: 40 }],
+  };
+
+  assert.equal(strokeInsideLasso(contained, polygon), true);
+  assert.equal(strokeInsideLasso(crossesWithoutContainedEndpoints, polygon), true);
+  assert.equal(strokeInsideLasso(outside, polygon), false);
+});
+
+test("distanceToSegment handles projections, endpoints, and zero-length segments", () => {
+  assert.equal(distanceToSegment(
+    { x: 5, y: 3 },
+    { x: 0, y: 0 },
+    { x: 10, y: 0 }
+  ), 3);
+  assert.equal(distanceToSegment(
+    { x: 12, y: 0 },
+    { x: 0, y: 0 },
+    { x: 10, y: 0 }
+  ), 2);
+  assert.equal(distanceToSegment(
+    { x: 3, y: 4 },
+    { x: 0, y: 0 },
+    { x: 0, y: 0 }
+  ), 5);
+});
+
+test("hitStroke preserves touch tolerance for points, paths, and shape bounds", () => {
+  const path = {
+    tool: "pencil",
+    size: 5,
+    points: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+  };
+  const dot = {
+    tool: "pencil",
+    size: 5,
+    points: [{ x: 10, y: 10 }],
+  };
+  const rectangle = {
+    tool: "rectangle",
+    size: 5,
+    points: [{ x: 10, y: 10 }, { x: 20, y: 20 }],
+  };
+  const empty = { tool: "pencil", size: 5, points: [] };
+
+  assert.equal(hitStroke(path, { x: 50, y: 7 }), true);
+  assert.equal(hitStroke(path, { x: 50, y: 9 }), false);
+  assert.equal(hitStroke(dot, { x: 18, y: 10 }), true);
+  assert.equal(hitStroke(dot, { x: 19, y: 10 }), false);
+  assert.equal(hitStroke(rectangle, { x: -4, y: 15 }), true);
+  assert.equal(hitStroke(rectangle, { x: -5, y: 15 }), false);
+  assert.equal(hitStroke(empty, { x: 10, y: 10 }), false);
+});
+
+test("findStrokeAt returns the topmost hit and handles missing layers", () => {
+  const layer = {
+    strokes: [
+      { tool: "pencil", size: 5, points: [{ x: 10, y: 10 }] },
+      { tool: "pencil", size: 5, points: [{ x: 10, y: 10 }] },
+    ],
+  };
+  assert.equal(findStrokeAt(layer, { x: 10, y: 10 }), 1);
+  assert.equal(findStrokeAt(layer, { x: 100, y: 100 }), -1);
+  assert.equal(findStrokeAt(null, { x: 10, y: 10 }), -1);
 });
 
 test("resolveFontCss formats CSS font stacks deterministically", () => {
