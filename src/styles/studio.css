@@ -813,3 +813,5 @@ body[data-active-tool="rig"] .context-bar {
 }
 
 .stagebar #toggleInspectorBtn { display: inline-flex !important; }
+
+.stagebar #toggleInspectorBtn { display: none !important; }
