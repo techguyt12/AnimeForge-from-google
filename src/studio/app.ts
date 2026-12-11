@@ -492,7 +492,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   function toast(message,opts={}){const el=$("toast"),msg=$("toastMsg"),undoBtn=$("toastUndoBtn");if(msg)msg.textContent=message;else el.textContent=message;if(undoBtn){const showUndo=Boolean(opts&&opts.undo&&undoStack.length);undoBtn.classList.toggle("hidden",!showUndo);}el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),opts&&opts.undo?4000:2100);}
   if($("toastUndoBtn"))$("toastUndoBtn").onclick=()=>{undo();$("toast").classList.remove("show");};
-  function confirmDialog(title,text,action="Continue"){ $("modalTitle").textContent=title;$("modalText").textContent=text;$("modalText").classList.remove("hidden");$("modalInput").classList.add("hidden");$("modalConfirm").textContent=action;$("confirmModal").classList.add("open");return new Promise(resolve=>{modalResolve=resolve;}); }
+  function confirmDialog(title,text,action="Continue",cancelAction="Cancel"){ $("modalTitle").textContent=title;$("modalText").textContent=text;$("modalText").classList.remove("hidden");$("modalInput").classList.add("hidden");$("modalConfirm").textContent=action;$("modalCancel").textContent=cancelAction;$("confirmModal").classList.add("open");return new Promise(resolve=>{modalResolve=resolve;}); }
   function confirmProjectReplacement(action="Replace project"){
     if(!dirty)return Promise.resolve(true);
     const currentName=project?.name||"Untitled animation";
@@ -510,6 +510,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     input.classList.remove("hidden");
     input.value=defaultValue;
     $("modalConfirm").textContent=action;
+    $("modalCancel").textContent="Cancel";
     $("confirmModal").classList.add("open");
     setTimeout(()=>{input.focus();input.select();},0);
     return new Promise(resolve=>{
@@ -4668,7 +4669,25 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       }
       const recover=await confirmDialog("Recover a local project?",message,action);
       if(recover){loadNormalizedProject(draft);dirty=true;$("saveStatus").textContent="Recovered local draft · save project file";$("saveStatus").classList.add("unsaved");toast("Local draft recovered · download a project copy");}
-    }catch(err){try{localStorage.removeItem(RECOVERY_KEY);}catch(_){}toast("A damaged local backup was skipped");}
+    }catch(err){
+      const deleteBackup=await confirmDialog(
+        "Local recovery backup could not be opened",
+        "AnimeForge found a local backup but could not read or validate it. The backup has NOT been deleted. Keep it on this device so a later update can try again, or delete it permanently.",
+        "Delete backup",
+        "Keep backup"
+      );
+      if(deleteBackup){
+        try{
+          localStorage.removeItem(RECOVERY_KEY);
+          localStorage.removeItem(RECOVERY_STATUS_KEY);
+          toast("Unreadable local recovery backup deleted");
+        }catch(_){
+          toast("Could not delete the local recovery backup. It remains in browser storage.");
+        }
+      }else{
+        toast("Local recovery backup kept on this device");
+      }
+    }
   }
   document.documentElement.dataset.animeforgeReady="true";
   if(new URLSearchParams(location.search).get("autostart")!=="1")offerLocalRecovery().then(()=>{updateQuickstartVisibility();appNavigation?.refreshRecentProjects();});
