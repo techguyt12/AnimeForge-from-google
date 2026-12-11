@@ -19,6 +19,7 @@ export interface StudioNavigationBridge {
   confirmReplaceProject: () => Promise<boolean>;
   loadProjectFromData: (data: unknown) => void;
   toast: (message: string) => void;
+  onLeaveStudio?: () => void;
 }
 
 const STYLE_ID = "animeforge-navigation-styles";
@@ -37,7 +38,7 @@ function ensureStyles() {
     body.af-nav-studio .topbar .brand + .divider-v { display: none !important; }
     .af-studio-home-btn { flex: 0 0 auto; font-size: 11px; padding: 6px 9px; font-weight: 700; }
     #animeforgeNavigation {
-      position: fixed; inset: 0; z-index: 120; overflow: auto;
+      position: fixed; inset: 0; z-index: 40; overflow: auto;
       color: var(--text); background:
         radial-gradient(ellipse at 12% 0%, rgba(43, 149, 179, .13), transparent 38%),
         radial-gradient(ellipse at 92% 8%, rgba(82, 226, 190, .08), transparent 34%),
@@ -300,6 +301,7 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
   let activeView: "home" | "project" | "story" | "studio" = "home";
 
   function setView(view: "home" | "project" | "story" | "studio") {
+    if (activeView === "studio" && view !== "studio") bridge.onLeaveStudio?.();
     activeView = view;
     document.body.classList.remove("af-nav-pending", "af-nav-home", "af-nav-project", "af-nav-story", "af-nav-studio");
     document.body.classList.add(`af-nav-${view}`);
