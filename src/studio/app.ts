@@ -77,7 +77,6 @@ import type {
   ReferenceImage,
   StudioLayer,
   StudioProjectDocument,
-  StudioProjectInput,
 } from "./domain/project.ts";
 import type { StudioSelectionState } from "./domain/selection.ts";
 (() => {
