@@ -805,3 +805,9 @@ body[data-active-tool="rig"] .context-bar {
   .toolbar .tool-group-trigger { width: 49px; min-width: 49px; }
   .toolbar .tool-label { font-size: 8px; }
 }
+
+/* Keep the labelled toolbar below the compact Stage controls, not over them. */
+.toolbar {
+  top: 46px;
+  max-height: calc(100% - 58px);
+}
