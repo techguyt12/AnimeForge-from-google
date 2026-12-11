@@ -1,4 +1,4 @@
-import type { ReferenceImageMetadata, StudioProjectDocument } from "./project";
+import type { StudioProjectDocument } from "./project";
 
 declare const projectHistorySnapshotBrand: unique symbol;
 
@@ -9,14 +9,19 @@ export type ProjectHistorySnapshot = string & {
 
 export const MAX_PROJECT_HISTORY_ENTRIES = 40;
 
-interface HistorySnapshotShape {
-  references?: ReferenceImageMetadata[];
+function addReferenceIds(value: unknown, target: Set<string>): void {
+  if (!Array.isArray(value)) return;
+  for (const reference of value) {
+    if (!reference || typeof reference !== "object") continue;
+    const id = (reference as { id?: unknown }).id;
+    if (typeof id === "string" && id.trim()) target.add(id);
+  }
 }
 
 /**
  * Capture the project's current state in the same JSON-safe form used by the
  * Studio's undo/redo stack. Large reference-image data URLs are intentionally
- * excluded and resolved from the in-memory reference asset store on restore.
+ * excluded and resolved from the in-memory asset store on restore.
  */
 export function createProjectHistorySnapshot(
   project: StudioProjectDocument
@@ -39,14 +44,31 @@ export function hydrateProjectHistorySnapshot(
   raw: ProjectHistorySnapshot,
   resolveReferenceAsset: (referenceId: string) => string | undefined
 ): unknown {
-  const data = JSON.parse(raw) as HistorySnapshotShape & Record<string, unknown>;
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Undo history snapshot is invalid.");
+  }
 
-  data.references = (data.references || []).map((reference) => {
-    const dataUrl = resolveReferenceAsset(reference.id);
-    if (!dataUrl) {
-      throw new Error(`Reference image asset ${reference.id} is unavailable in undo history.`);
+  const data = parsed as Record<string, unknown>;
+  const references = data.references === undefined ? [] : data.references;
+  if (!Array.isArray(references)) {
+    throw new Error("Undo history reference metadata is invalid.");
+  }
+
+  data.references = references.map((reference) => {
+    if (!reference || typeof reference !== "object" || Array.isArray(reference)) {
+      throw new Error("Undo history contains invalid reference metadata.");
     }
-    return { ...reference, dataUrl };
+    const metadata = reference as Record<string, unknown>;
+    const referenceId = metadata.id;
+    if (typeof referenceId !== "string" || !referenceId.trim()) {
+      throw new Error("Undo history contains a reference with an invalid ID.");
+    }
+    const dataUrl = resolveReferenceAsset(referenceId);
+    if (typeof dataUrl !== "string" || !dataUrl) {
+      throw new Error(`Reference image asset ${referenceId} is unavailable in undo history.`);
+    }
+    return { ...metadata, dataUrl };
   });
 
   return data;
@@ -57,18 +79,14 @@ export function collectProjectHistoryReferenceIds(
   project: Pick<StudioProjectDocument, "references">,
   snapshots: readonly ProjectHistorySnapshot[]
 ): Set<string> {
-  const wanted = new Set<string>(
-    (project.references || []).map((reference) => reference.id)
-  );
+  const wanted = new Set<string>();
+  addReferenceIds(project.references, wanted);
 
   for (const raw of snapshots) {
     try {
-      const state = JSON.parse(raw) as HistorySnapshotShape | null;
-      for (const reference of state?.references || []) {
-        if (typeof reference?.id === "string" && reference.id) {
-          wanted.add(reference.id);
-        }
-      }
+      const state: unknown = JSON.parse(raw);
+      if (!state || typeof state !== "object" || Array.isArray(state)) continue;
+      addReferenceIds((state as Record<string, unknown>).references, wanted);
     } catch {
       // A damaged history entry must not prevent the remaining assets being kept.
     }
