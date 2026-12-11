@@ -348,6 +348,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   function restoreSnapshot(raw: ProjectHistorySnapshot): void {clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);void restoreAudioAssetsForProject(project);$("projectName").value=project.name;markDirty();renderAll();}
   function updateUndoButtons(){$("undoBtn").disabled=undoStack.length===0;$("redoBtn").disabled=redoStack.length===0;}
   function undo(): void {
+    if (!undoStack.length) return;
     const previous = takeProjectUndoSnapshot(undoStack, redoStack, historySnapshot());
     if (!previous) return;
     restoreSnapshot(previous);
@@ -356,6 +357,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     toast("Undo");
   }
   function redo(): void {
+    if (!redoStack.length) return;
     const next = takeProjectRedoSnapshot(undoStack, redoStack, historySnapshot());
     if (!next) return;
     restoreSnapshot(next);
