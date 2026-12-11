@@ -8,10 +8,10 @@ import {
   hexToHsv,
   hexToRgba,
   hsvToHex,
-  rgbToHex,
   hsvToRgb,
   matchesSettingQuery,
   resolveRadialSelection,
+  rgbToHex,
 } from "./uiHelpers";
 
 test("formatFrameCountLabel handles singular and plural counts", () => {
