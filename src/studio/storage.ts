@@ -1,4 +1,5 @@
-import { MAX_AUDIO_ASSET_BYTES, parseAudioAssetRecord } from "./domain/audioAsset";
+import { MAX_AUDIO_ASSET_BYTES, parseAudioAssetRecord, collectAudioAssetReferenceInventory } from "./domain/audioAsset";
+import type { AudioAssetReferenceAuditInput } from "./domain/audioAsset";
 import type { AudioAssetRecord, NewAudioAsset } from "./domain/audioAsset";
 import { summarizeLibraryProjectRecord } from "./domain/projectLibrary";
 import type { LibraryProjectRecord, LibraryProjectSummary } from "./domain/projectLibrary";
@@ -280,6 +281,120 @@ export async function deleteLibraryProject(projectId: string): Promise<void> {
     const completed = waitForTransaction(tx, "Failed to delete library project.");
     tx.objectStore(STORE_PROJECTS).delete(projectId);
     await completed;
+  } finally {
+    db.close();
+  }
+}
+
+export interface AudioAssetStorageAuditEntry {
+  assetId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  updatedAt: string;
+  sha256: string;
+  referencedBy: string[];
+}
+
+export interface AudioAssetStorageAudit {
+  scannedAt: string;
+  storedAssetCount: number;
+  referencedAssetCount: number;
+  invalidStoredRecordCount: number;
+  referencedAssets: AudioAssetStorageAuditEntry[];
+  notReferencedByScannedRoots: AudioAssetStorageAuditEntry[];
+  missingReferencedAssetIds: string[];
+  unknownSources: string[];
+  cleanupSafe: false;
+  cleanupBlockers: string[];
+}
+
+/**
+ * Read-only inventory of IndexedDB audio assets and known project roots.
+ * No asset is modified or deleted by this function.
+ */
+export async function auditAudioAssetStorage(
+  input: Omit<AudioAssetReferenceAuditInput, "libraryProjects"> = {}
+): Promise<AudioAssetStorageAudit> {
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction([STORE_PROJECTS, STORE_AUDIO_ASSETS], "readonly");
+    const completed = waitForTransaction(tx, "Could not finish auditing audio storage.");
+    const projectRequest = tx.objectStore(STORE_PROJECTS).getAll();
+    const assetRequest = tx.objectStore(STORE_AUDIO_ASSETS).getAll();
+
+    const [projectRows, assetRows] = await Promise.all([
+      new Promise<unknown[]>((resolve, reject) => {
+        projectRequest.onsuccess = () => resolve(Array.isArray(projectRequest.result) ? projectRequest.result : []);
+        projectRequest.onerror = () => reject(projectRequest.error || new Error("Could not read saved projects for the audio audit."));
+      }),
+      new Promise<unknown[]>((resolve, reject) => {
+        assetRequest.onsuccess = () => resolve(Array.isArray(assetRequest.result) ? assetRequest.result : []);
+        assetRequest.onerror = () => reject(assetRequest.error || new Error("Could not read stored audio assets for the audit."));
+      }),
+    ]);
+    await completed;
+
+    const inventory = collectAudioAssetReferenceInventory({
+      ...input,
+      libraryProjects: projectRows,
+    });
+    const referenceSources = new Map(inventory.references.map((item) => [item.assetId, item.sources]));
+    const referencedAssets: AudioAssetStorageAuditEntry[] = [];
+    const notReferencedByScannedRoots: AudioAssetStorageAuditEntry[] = [];
+    const storedIds = new Set<string>();
+    let invalidStoredRecordCount = 0;
+
+    for (const value of assetRows) {
+      const asset = parseAudioAssetRecord(value);
+      if (!asset) {
+        invalidStoredRecordCount++;
+        continue;
+      }
+
+      storedIds.add(asset.assetId);
+      const entry: AudioAssetStorageAuditEntry = {
+        assetId: asset.assetId,
+        name: asset.name,
+        mimeType: asset.mimeType,
+        size: asset.size,
+        updatedAt: asset.updatedAt,
+        sha256: asset.sha256,
+        referencedBy: referenceSources.get(asset.assetId) || [],
+      };
+
+      if (entry.referencedBy.length) referencedAssets.push(entry);
+      else notReferencedByScannedRoots.push(entry);
+    }
+
+    const missingReferencedAssetIds = inventory.referencedAssetIds
+      .filter((assetId) => !storedIds.has(assetId))
+      .sort();
+
+    const cleanupBlockers = [
+      "This scan cannot see unsaved projects or undo/redo history in other open Studio tabs.",
+      "An import can be between IndexedDB persistence and attachment to the project.",
+      "No deletion or automatic cleanup is enabled by this audit.",
+    ];
+    if (invalidStoredRecordCount) {
+      cleanupBlockers.push("One or more stored audio records are malformed and need separate recovery review.");
+    }
+    if (inventory.unknownSources.length) {
+      cleanupBlockers.push("At least one project, recovery, or history source could not be fully inspected.");
+    }
+
+    return {
+      scannedAt: new Date().toISOString(),
+      storedAssetCount: assetRows.length,
+      referencedAssetCount: referencedAssets.length,
+      invalidStoredRecordCount,
+      referencedAssets: referencedAssets.sort((a, b) => a.assetId.localeCompare(b.assetId)),
+      notReferencedByScannedRoots: notReferencedByScannedRoots.sort((a, b) => a.assetId.localeCompare(b.assetId)),
+      missingReferencedAssetIds,
+      unknownSources: inventory.unknownSources,
+      cleanupSafe: false,
+      cleanupBlockers,
+    };
   } finally {
     db.close();
   }
