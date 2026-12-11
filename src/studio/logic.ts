@@ -10,3 +10,4 @@ export * from "./domain/projectNormalization";
 export * from "./domain/projectValidation";
 export * from "./domain/projectHistory";
 export * from "./domain/projectRecovery";
+export * from "./domain/projectLibrary";
