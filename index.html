@@ -4905,7 +4905,7 @@ import {
     }catch(err){try{localStorage.removeItem(RECOVERY_KEY);}catch(_){}toast("A damaged local backup was skipped");}
   }
   document.documentElement.dataset.animeforgeReady="true";
-  if(new URLSearchParams(location.search).get("autostart")!=="1")offerLocalRecovery().then(updateQuickstartVisibility);
+  if(new URLSearchParams(location.search).get("autostart")!=="1")offerLocalRecovery().then(()=>{updateQuickstartVisibility();appNavigation?.refreshRecentProjects();});
   else updateQuickstartVisibility();
 })();
 </script>
