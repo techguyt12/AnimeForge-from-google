@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   STORY_SCENE_STARTERS,
+  clampRadialPosition,
   computeAspectPreviewBox,
   formatFrameCountLabel,
   formatProjectSummary,
@@ -80,4 +81,19 @@ test("STORY_SCENE_STARTERS provides editable non-empty prompts", () => {
     assert.ok(starter.label.length > 0);
     assert.ok(starter.prompt.length > 30);
   }
+});
+
+test("clampRadialPosition keeps popup palette within viewport edges", () => {
+  assert.deepEqual(clampRadialPosition(20, 20, 1440, 900, 140, 160, 10), {
+    left: 150,
+    top: 170,
+  });
+  assert.deepEqual(clampRadialPosition(1430, 895, 1440, 900, 140, 160, 10), {
+    left: 1290,
+    top: 730,
+  });
+  assert.deepEqual(clampRadialPosition(700, 420, 1440, 900, 140, 160, 10), {
+    left: 700,
+    top: 420,
+  });
 });
