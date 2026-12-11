@@ -3533,10 +3533,11 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   async function saveProject(){
     const button=$("saveProjectBtn"),originalText=button.textContent;
     button.disabled=true;button.textContent="Packaging…";
-    project.name=$("projectName").value.trim()||"Untitled animation";
-    project.updated_at=new Date().toISOString();
-    const saveSnapshot=createProjectSaveSnapshot(project,projectEditGeneration,projectSessionGeneration);
+    let saveSnapshot=null;
     try{
+      project.name=$("projectName").value.trim()||"Untitled animation";
+      project.updated_at=new Date().toISOString();
+      saveSnapshot=createProjectSaveSnapshot(project,projectEditGeneration,projectSessionGeneration);
       validateProject(saveSnapshot.project);
       const result=await buildPortableProjectPackage(saveSnapshot.project);
       downloadBlob(result.blob,fileSafeName(saveSnapshot.projectName)+".animeforge");
@@ -4295,7 +4296,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       clearReferenceImageCache();
       referenceAssetStore.clear();
       if (settings.width !== W || settings.height !== H) setStageResolution(settings.width, settings.height);
-      project = newProject(settings.name || "Untitled animation");
+      projectSessionGeneration++;\n      project = newProject(settings.name || "Untitled animation");
       project.fps = Math.max(6, Math.min(30, Number(settings.fps) || 12));
       project.canvas.background = /^#[0-9a-f]{6}$/i.test(settings.background || "") ? settings.background : "#ffffff";
       currentFrame = 0;
