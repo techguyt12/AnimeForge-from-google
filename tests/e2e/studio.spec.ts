@@ -596,9 +596,9 @@ test("Opening Audio controls does not move or resize the canvas and timeline", a
     const panel = await page.locator("#audioTrackStrip").boundingBox();
     expect(panel).not.toBeNull();
     expect(panel!.x).toBeGreaterThanOrEqual(0);
-    expect(panel!.right).toBeLessThanOrEqual(viewport.width + 1);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(viewport.width + 1);
     expect(panel!.y).toBeGreaterThanOrEqual(0);
-    expect(panel!.bottom).toBeLessThanOrEqual(viewport.height + 1);
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(viewport.height + 1);
 
     await audioButton.click();
     await expect(page.locator("#audioTrackStrip")).toBeHidden();
