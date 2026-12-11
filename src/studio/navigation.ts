@@ -33,7 +33,8 @@ function ensureStyles() {
     body.af-nav-studio .app { display: grid; }
     body:not(.af-nav-studio) #animeforgeNavigation { display: block; }
     body.af-nav-studio #animeforgeNavigation { display: none; }
-    body.af-nav-studio .quickstart-card { display: none !important; }
+    body.af-nav-studio .quickstart-card,
+    body.af-nav-studio #aiDirectorBtn { display: none !important; }
     body.af-nav-studio .topbar .brand,
     body.af-nav-studio .topbar .brand + .divider-v { display: none !important; }
     .af-studio-home-btn { flex: 0 0 auto; font-size: 11px; padding: 6px 9px; font-weight: 700; }
