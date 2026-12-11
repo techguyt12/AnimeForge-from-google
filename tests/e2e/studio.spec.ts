@@ -1642,7 +1642,7 @@ test("Animation Studio fits desktop (1440x900), folded (344x882), and unfolded (
         save: box("#saveProjectBtn"),
         exportBtn: box("#exportMenuBtn"),
         fitBtn: box("#zoomFitBtn"),
-        inspectorBtn: box("#closeInspectorBtn"),
+        inspectorBtn: box("#toggleInspectorBtn"),
         addFrameBtn: box("#addFrameBtn"),
         playBtn: box("#playBtn"),
         trackVisibleInsideStrip: Boolean(stripRect && trackRect && trackRect.bottom <= stripRect.bottom + 2),
