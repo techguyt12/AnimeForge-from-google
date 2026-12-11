@@ -47,6 +47,33 @@ export interface AnimationFrame {
   rig?: RigPose;
 }
 
+export type StudioLayerInput = Omit<
+  StudioLayer,
+  | "locked"
+  | "alphaLock"
+  | "clipToBelow"
+  | "opacity"
+  | "blendMode"
+  | "groupId"
+  | "fx"
+> &
+  Partial<
+    Pick<
+      StudioLayer,
+      | "locked"
+      | "alphaLock"
+      | "clipToBelow"
+      | "opacity"
+      | "blendMode"
+      | "groupId"
+      | "fx"
+    >
+  >;
+
+export type AnimationFrameInput = Omit<AnimationFrame, "layers"> & {
+  layers: StudioLayerInput[];
+};
+
 export interface LayerGroup {
   id: string;
   name: string;
@@ -104,11 +131,17 @@ export type ReferenceImageInput = Pick<
  */
 export type StudioProjectInput = Omit<
   StudioProjectDocument,
-  "project_id" | "groups" | "references" | "audio" | "audioTracks"
+  | "project_id"
+  | "groups"
+  | "references"
+  | "audio"
+  | "audioTracks"
+  | "frames"
 > & {
   project_id?: string;
   groups?: LayerGroupInput[];
   references?: ReferenceImageInput[];
   audio?: Partial<AudioTrackItem> | null;
   audioTracks?: Array<Partial<AudioTrackItem>> | null;
+  frames: AnimationFrameInput[];
 };
