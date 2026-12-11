@@ -28,7 +28,7 @@ function ensureStyles() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    body:not(.af-nav-studio) .app { display: none !important; }
+    body.af-nav-pending .app, body:not(.af-nav-studio) .app { display: none !important; }
     body.af-nav-studio .app { display: grid; }
     body:not(.af-nav-studio) #animeforgeNavigation { display: block; }
     body.af-nav-studio #animeforgeNavigation { display: none; }
@@ -160,6 +160,8 @@ function ensureStyles() {
   `;
   document.head.appendChild(style);
 }
+
+ensureStyles();
 
 function button(label: string, className = ""): HTMLButtonElement {
   const element = document.createElement("button");
