@@ -73,7 +73,7 @@ test("mixAudioChunk resamples source buffers and clips segments at chunk boundar
     1
   );
 
-  assert.deepEqual(Array.from(mixed), [
+  assertSamples(mixed, [
     0, 0.25, 0.5, 0.75,
     0.2, 0.3, 0.4, 0.5,
   ]);
@@ -99,7 +99,7 @@ test("mixAudioChunk sums overlapping tracks and clamps the final output", () => 
     1
   );
 
-  assert.deepEqual(Array.from(mixed), [
+  assertSamples(mixed, [
     1, 1, 1, 1,
     1, 1, 1, 1,
   ]);
