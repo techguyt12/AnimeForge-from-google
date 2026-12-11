@@ -1,3 +1,5 @@
+import type { StudioProjectDocument } from "../domain/project";
+
 export interface DirectorPlan {
   summary?: string;
   recommendedFps?: number;
@@ -63,14 +65,7 @@ export interface StudioCommandItem {
 }
 
 export interface StudioModalBridge {
-  getProject: () => {
-    project_id: string;
-    name: string;
-    updated_at: string;
-    fps: number;
-    canvas: { width: number; height: number; background: string };
-    frames: unknown[];
-  };
+  getProject: () => StudioProjectDocument;
   applyDirectorPlan: (plan: DirectorPlan, mode?: "replace" | "append") => void;
   createProjectWithSettings: (settings: NewProjectSettings) => void;
   loadProjectFromData: (data: unknown) => void;
