@@ -160,16 +160,24 @@ test("Studio boots without page errors and exposes its primary workspace", async
   await expect(page.locator("#projectName")).toBeVisible();
   await expect(page.locator("#saveProjectBtn")).toBeVisible();
   await expect(page.locator("#exportMenuBtn")).toBeVisible();
-  const brandLogo = page.locator(".brand-logo");
-  await expect(brandLogo).toBeVisible();
-  expect(await brandLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(page.locator(".brand-wordmark")).toContainText("AnimeForge");
-  await expect(page.locator(".brand-copy")).toContainText("2D Animation Studio");
+  const studioLogo = page.locator(".brand-logo");
+  await expect(studioLogo).toBeHidden();
+  await expect(page.locator("#afStudioHomeBtn")).toBeVisible();
+
+  await page.locator("#afStudioHomeBtn").click();
+  const homeLogo = page.locator(".af-nav-brand img");
+  await expect(homeLogo).toBeVisible();
+  expect(await homeLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator(".af-nav-brand-title")).toContainText("AnimeForge");
+  await expect(page.locator(".af-nav-brand-sub")).toContainText("2D Animation Studio");
+
+  await page.locator(".af-nav-open-studio").click();
+  await expect(page.locator("#stageCanvas")).toBeVisible();
+  await expect(studioLogo).toBeHidden();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(brandLogo).toBeVisible();
-  expect(await brandLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await expect(page.locator(".brand-copy")).toBeHidden();
+  await expect(page.locator("#stageCanvas")).toBeVisible();
+  await expect(studioLogo).toBeHidden();
 
   expect(pageErrors).toEqual([]);
 });
@@ -581,7 +589,7 @@ test("audio media survives portable save and import in a fresh browser profile",
   const isolatedContext = await browser.newContext();
   try {
     const importedPage = await isolatedContext.newPage();
-    await importedPage.goto("/");
+    await importedPage.goto("/?autostart=1");
     await importedPage.locator("#fileMenuBtn").click();
     await importedPage.locator("#openProjectBtn").click();
     await importedPage.locator("#openProjectInput").setInputFiles(filePath!);
