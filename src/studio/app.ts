@@ -70,6 +70,11 @@ import {
   MAX_PROJECT_PACKAGE_BYTES,
 } from "./storage.ts";
 import { normalizeStudioProject } from "./domain/projectNormalization.ts";
+import {
+  createProjectSaveSnapshot,
+  isProjectSaveCurrent,
+  isProjectSaveSessionCurrent,
+} from "./domain/projectSave.ts";
 import { validateStudioProject } from "./domain/projectValidation.ts";
 import {
   collectProjectHistoryReferenceIds,
@@ -110,6 +115,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     lastSelectedFrame: StudioSelectionState["lastSelectedFrame"] = 0,
     selectedLayerId: StudioSelectionState["selectedLayerId"] = "layer-1",
     activeTool="pencil", onion=false, gridMode=0, symmetryMode=0, loopPlayback=true, activeInspectorTab="draw", playing=false, playHandle=0, lastTick=0, zoom=100;
+  let projectEditGeneration = 0, projectSessionGeneration = 0;
   let undoStack: ProjectHistorySnapshot[] = [], redoStack: ProjectHistorySnapshot[] = [], activeStroke: StudioStroke | null = null, strokeBefore: ProjectHistorySnapshot | null = null, dirty=false, toastTimer=0, modalResolve=null;
   let selectedStrokeIndex: StudioSelectionState["selectedStrokeIndex"] = -1,
     selectedStrokeIndices: StudioSelectionState["selectedStrokeIndices"] = [],
@@ -422,7 +428,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     }
   }
   function scheduleAutosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(persistLocalDraft,650);}
-  function markDirty(allFrames=false,visualChange=true){if(visualChange){if(allFrames)invalidateAllFrameThumbnails();else invalidateFrameThumbnail(project.frames[currentFrame]);}dirty=true;project.updated_at=new Date().toISOString();$("saveStatus").textContent="Unsaved changes";$("saveStatus").classList.add("unsaved");scheduleAutosave();if(!isRemoteUpdate&&collabSocket&&collabSocket.readyState===WebSocket.OPEN){collabSocket.send(JSON.stringify({type:"project:sync",opId:makeId("op"),projectSnapshot:project}));}}
+  function markDirty(allFrames=false,visualChange=true){projectEditGeneration++;if(visualChange){if(allFrames)invalidateAllFrameThumbnails();else invalidateFrameThumbnail(project.frames[currentFrame]);}dirty=true;project.updated_at=new Date().toISOString();$("saveStatus").textContent="Unsaved changes";$("saveStatus").classList.add("unsaved");scheduleAutosave();if(!isRemoteUpdate&&collabSocket&&collabSocket.readyState===WebSocket.OPEN){collabSocket.send(JSON.stringify({type:"project:sync",opId:makeId("op"),projectSnapshot:project}));}}
   function snapshot(): void {
     recordProjectHistoryChange(undoStack, redoStack, historySnapshot());
     pruneReferenceAssetStore();
@@ -3427,6 +3433,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   function loadNormalizedProject(rawObj: unknown): void {
     const data=normalizeProject(rawObj);validateProject(data);
+    projectSessionGeneration++;
     stopPlayback();stopPlaybackAudio();resetAudioRuntime();setViewAngle(0);
     clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
     if(data.canvas?.width&&data.canvas?.height&&(data.canvas.width!==W||data.canvas.height!==H))setStageResolution(data.canvas.width,data.canvas.height);
@@ -3492,8 +3499,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     const byMime={"audio/aac":"aac","audio/flac":"flac","audio/mp4":"m4a","audio/mpeg":"mp3","audio/ogg":"ogg","audio/opus":"opus","audio/wav":"wav","audio/x-wav":"wav","audio/webm":"webm"};
     return byMime[String(mimeType||"").split(";")[0].toLowerCase()]||"audio";
   }
-  async function buildPortableProjectPackage(){
-    const packageProject=clone(project);
+  async function buildPortableProjectPackage(sourceProject: StudioProjectDocument = project){
+    const packageProject=clone(sourceProject);
     const projectText=JSON.stringify(packageProject,null,2);
     const projectBlob=new Blob([projectText],{type:"application/json"});
     if(projectBlob.size>MAX_PROJECT_FILE_BYTES)throw new Error("Project data exceeds the 32 MiB JSON safety limit.");
@@ -3526,22 +3533,31 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   async function saveProject(){
     const button=$("saveProjectBtn"),originalText=button.textContent;
     button.disabled=true;button.textContent="Packaging…";
+    let saveSnapshot=null;
     try{
       project.name=$("projectName").value.trim()||"Untitled animation";
       project.updated_at=new Date().toISOString();
-      validateProject(project);
-      const result=await buildPortableProjectPackage();
-      downloadBlob(result.blob,fileSafeName(project.name)+".animeforge");
-      dirty=false;
-      const recovered=persistLocalDraft();
-      if(recovered){$("saveStatus").textContent="Portable package downloaded · local backup saved";$("saveStatus").classList.remove("unsaved");}
-      else $("saveStatus").classList.add("unsaved");
+      saveSnapshot=createProjectSaveSnapshot(project,projectEditGeneration,projectSessionGeneration);
+      validateProject(saveSnapshot.project);
+      const result=await buildPortableProjectPackage(saveSnapshot.project);
+      downloadBlob(result.blob,fileSafeName(saveSnapshot.projectName)+".animeforge");
+      if(isProjectSaveCurrent(saveSnapshot,project?.project_id,projectEditGeneration,projectSessionGeneration)){
+        dirty=false;
+        const recovered=persistLocalDraft();
+        if(recovered){$("saveStatus").textContent="Portable package downloaded · local backup saved";$("saveStatus").classList.remove("unsaved");}
+        else $("saveStatus").classList.add("unsaved");
+      }else if(isProjectSaveSessionCurrent(saveSnapshot,project?.project_id,projectSessionGeneration)){
+        // The exported file is a consistent earlier snapshot; keep newer edits dirty.
+        persistLocalDraft();
+      }
       toast(result.missingAudioCount
         ?`Project packaged, but ${result.missingAudioCount} audio track${result.missingAudioCount===1?" is":"s are"} missing media. Relink before sharing.`
         :"Portable AnimeForge project package downloaded.");
     }catch(err){
-      $("saveStatus").textContent="Project not saved · fix the reported issue";
-      $("saveStatus").classList.add("unsaved");
+      if(saveSnapshot&&isProjectSaveSessionCurrent(saveSnapshot,project?.project_id,projectSessionGeneration)){
+        $("saveStatus").textContent="Project not saved · fix the reported issue";
+        $("saveStatus").classList.add("unsaved");
+      }
       toast("Could not package project: "+(err?.message||"unknown error"));
     }finally{
       button.disabled=false;button.textContent=originalText;
@@ -4280,6 +4296,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       clearReferenceImageCache();
       referenceAssetStore.clear();
       if (settings.width !== W || settings.height !== H) setStageResolution(settings.width, settings.height);
+      projectSessionGeneration++;
       project = newProject(settings.name || "Untitled animation");
       project.fps = Math.max(6, Math.min(30, Number(settings.fps) || 12));
       project.canvas.background = /^#[0-9a-f]{6}$/i.test(settings.background || "") ? settings.background : "#ffffff";
