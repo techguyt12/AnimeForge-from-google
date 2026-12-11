@@ -158,3 +158,41 @@ test("undo and redo return null without mutating empty stacks", () => {
   assert.deepEqual(undo, []);
   assert.deepEqual(redo, []);
 });
+
+test("history hydration rejects malformed reference metadata instead of crashing unpredictably", () => {
+  assert.throws(
+    () => hydrateProjectHistorySnapshot(
+      '{"references":{"id":"reference-1"}}' as ProjectHistorySnapshot,
+      () => "data:image/jpeg;base64,RESTORED"
+    ),
+    /reference metadata is invalid/
+  );
+  assert.throws(
+    () => hydrateProjectHistorySnapshot(
+      '{"references":[null]}' as ProjectHistorySnapshot,
+      () => "data:image/jpeg;base64,RESTORED"
+    ),
+    /invalid reference metadata/
+  );
+  assert.throws(
+    () => hydrateProjectHistorySnapshot(
+      '{"references":[{"id":" "}]}' as ProjectHistorySnapshot,
+      () => "data:image/jpeg;base64,RESTORED"
+    ),
+    /invalid ID/
+  );
+});
+
+test("reference retention skips malformed current and historical reference entries", () => {
+  const current = project("Current");
+  (current as unknown as { references: unknown }).references = [null, {}, { id: 42 }, { id: " reference-current " }];
+  const malformedObject = '{"references":{"id":"not-an-array"}}' as ProjectHistorySnapshot;
+  const malformedEntries = '{"references":[null,{},{"id":false},{"id":"reference-history"}]}' as ProjectHistorySnapshot;
+
+  const ids = collectProjectHistoryReferenceIds(
+    current as Pick<StudioProjectDocument, "references">,
+    [malformedObject, malformedEntries, "{broken" as ProjectHistorySnapshot]
+  );
+
+  assert.deepEqual([...ids].sort(), ["reference-current", "reference-history"]);
+});
