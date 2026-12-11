@@ -58,6 +58,45 @@ function createTestWav(frequency = 440, durationSec = 0.3, sampleRate = 22_050):
   return wav;
 }
 
+async function supportsTimestampedWebM(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
+
+    let videoSupported = false;
+    for (const codec of ["vp09.00.10.08", "vp8"]) {
+      try {
+        const result = await VideoEncoder.isConfigSupported({
+          codec,
+          width: 960,
+          height: 540,
+          bitrate: 5_000_000,
+          framerate: 12,
+          latencyMode: "quality",
+        });
+        if (result.supported) {
+          videoSupported = true;
+          break;
+        }
+      } catch {
+        // Try the next video codec supported by the timestamped exporter.
+      }
+    }
+    if (!videoSupported) return false;
+
+    try {
+      const audio = await AudioEncoder.isConfigSupported({
+        codec: "opus",
+        sampleRate: 48_000,
+        numberOfChannels: 2,
+        bitrate: 128_000,
+      });
+      return audio.supported;
+    } catch {
+      return false;
+    }
+  });
+}
+
 async function deferNextAudioDecode(page: Page) {
   await page.evaluate(() => {
     const gate = { started: false, resume: null as (() => void) | null };
@@ -163,6 +202,36 @@ test("sample project can be saved and imported without losing its frames", async
   await page.locator("#openProjectBtn").click();
   await page.locator("#openProjectInput").setInputFiles(filePath!);
   await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+});
+
+test("WebM export falls back to MediaRecorder when WebCodecs encoders are unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
+    Object.defineProperty(window, "AudioEncoder", { configurable: true, value: undefined });
+  });
+  await page.goto("/");
+
+  const recorderSupported = await page.evaluate(() => {
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
+    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      || MediaRecorder.isTypeSupported("video/webm");
+  });
+  test.skip(!recorderSupported, "This browser does not expose the MediaRecorder WebM fallback.");
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#sampleProjectBtn").click();
+
+  await page.locator("#exportMenuBtn").click();
+  const downloadPromise = page.waitForEvent("download", { timeout: 35_000 });
+  await page.locator("#exportVideoBtn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.webm$/);
+
+  const filePath = await download.path();
+  expect(filePath).not.toBeNull();
+  const bytes = await readFile(filePath!);
+  expect(bytes.byteLength).toBeGreaterThan(1_000);
+  expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
 });
 
 test("MP4 export creates an MP4 container when H.264 WebCodecs is available", async ({ page }) => {
@@ -970,12 +1039,11 @@ test("AAC-capable browsers export and decode multi-track MP4 audio", async ({ pa
 
 test("long WebM export keeps its audio timeline aligned with the video timeline", async ({ page }) => {
   await page.goto("/");
-  const codecSupport = await page.evaluate(() => {
-    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
-    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-      || MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus");
-  });
-  test.skip(!codecSupport, "This browser does not expose WebM recording with Opus audio.");
+  const codecSupport = await supportsTimestampedWebM(page);
+  test.skip(
+    !codecSupport,
+    "Timestamped WebM requires VP9 or VP8 VideoEncoder and stereo Opus AudioEncoder support."
+  );
 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
@@ -1064,7 +1132,7 @@ test("long WebM export keeps its audio timeline aligned with the video timeline"
 test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page }) => {
   test.skip(
     process.env.ANIMEFORGE_LONG_SYNC !== "1",
-    "Set ANIMEFORGE_LONG_SYNC=1 to run the ten-minute real-time device acceptance test."
+    "Set ANIMEFORGE_LONG_SYNC=1 to run the 600-second timestamped-export timeline acceptance test; this does not replace Android device testing."
   );
   // The output timeline is 600 seconds, but the timestamped muxer encodes offline
   // rather than recording in real time. Leave room for full-length audio chunking,
