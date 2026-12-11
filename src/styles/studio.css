@@ -816,3 +816,8 @@ body[data-active-tool="rig"] .context-bar {
 
 .stagebar #toggleInspectorBtn { display: none !important; }
 .stagebar #toggleInspectorBtn { display: inline-flex !important; }
+
+@media (max-width: 768px) {
+  #screeningBtn,
+  #settingsHubMenuBtn { display: none !important; }
+}
