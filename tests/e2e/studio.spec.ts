@@ -1569,17 +1569,25 @@ test("HSV color picker renders non-black gradients, radial Ink preset switches b
   await expect(page.locator("body")).toHaveClass(/pure-white-canvas/);
 });
 
-test("Canvas-Only Focus Mode, Top Brush Context Bar, and enriched Pop-up Palette streamline animation workflow", async ({ page }) => {
+test("Canvas-Only Focus Mode, contextual Brush Inspector, and enriched Pop-up Palette streamline animation workflow", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?autostart=1");
 
-  // Top Brush Context Bar provides preset selector and instant Eraser toggle
+  // Brush settings are contextual in the Inspector; the extra context row stays hidden.
   const ctxBar = page.locator("#contextBar");
-  await expect(ctxBar.locator('select[aria-label="Brush preset"]')).toBeVisible();
-  await ctxBar.getByRole("button", { name: "Eraser (E)" }).click();
-  await expect(page.locator('.tool[data-tool="eraser"]')).toHaveClass(/active/);
+  await expect(ctxBar).toBeHidden();
+  await expect(page.locator('#inspector [data-tool-scope="pencil eraser"]')).toBeVisible();
+  const brushPresets = page.locator("#tabDraw details.inspector-settings-disclosure").first();
+  await brushPresets.locator("summary").click();
+  await expect(page.locator('#presetPills [data-preset="ink"]')).toBeVisible();
+  await page.locator('#presetPills [data-preset="ink"]').click();
+  await expect(page.locator("#brushPreset")).toHaveValue("ink");
+
+  // Eraser remains one click away on the labelled primary tool rail.
+  await page.locator('.toolbar [data-tool="eraser"]').click();
+  await expect(page.locator('.toolbar [data-tool="eraser"]')).toHaveClass(/active/);
   await page.keyboard.press("e");
-  await expect(page.locator('.tool[data-tool="pencil"]')).toHaveClass(/active/);
+  await expect(page.locator('.toolbar [data-tool="pencil"]')).toHaveClass(/active/);
 
   // Right-click Pop-up Palette exposes recent swatches, size controls, and Onion toggle
   await page.locator("#stageCanvas").click({ button: "right", position: { x: 300, y: 200 } });
