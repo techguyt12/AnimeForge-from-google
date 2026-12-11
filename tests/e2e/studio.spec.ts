@@ -151,6 +151,25 @@ async function installFakeAudioMemoryDecoder(page: Page) {
   });
 }
 
+
+test("Project Library saves and reopens the complete project record", async ({ page }) => {
+  await page.goto("/?autostart=1");
+  await expect(page.locator("#stageCanvas")).toBeVisible();
+
+  await page.locator("#projectName").fill("Library boundary round trip");
+  await page.locator("#libraryBtn").click();
+
+  const libraryDialog = page.locator("#libraryModal");
+  await expect(libraryDialog).toBeVisible();
+  await libraryDialog.getByRole("button", { name: "Save Current Project" }).click();
+  await expect(libraryDialog.locator("strong", { hasText: "Library boundary round trip" })).toBeVisible();
+
+  await page.locator("#projectName").fill("Temporary unsaved name");
+  await libraryDialog.getByRole("button", { name: "Open" }).click();
+  await expect(page.locator("#projectName")).toHaveValue("Library boundary round trip");
+  await expect(libraryDialog).not.toHaveClass(/open/);
+});
+
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
