@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   PROJECT_SCHEMA,
   PROJECT_VERSION,
-  type StudioStroke,
 } from "./constants";
 import type { StudioProjectDocument } from "./project";
 import { validateStudioProject } from "./projectValidation";
