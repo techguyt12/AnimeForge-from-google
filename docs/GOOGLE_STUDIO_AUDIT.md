@@ -195,4 +195,15 @@ A follow-up browser acceptance test now validates actual WebM audio output rathe
 - `src/studio/storage.ts`: IndexedDB project library.
 - `package.json`, `bun.lock`, `README.md`: build/dependency/documentation metadata.
 
+
+## Follow-up WebM duration acceptance (2026-12-11)
+
+The long-export regression exposed a WebM container-duration gap: when the final audible clip ended before the project video, the MediaStreamDestination audio track stopped at the clip's end. The decoded audio stream therefore ended early even though the video continued. The WebM exporter now connects a zero-gain oscillator to the destination and schedules it from recorder start through the full project duration. This pads the audio track with silence; it does not extend, repeat or alter audible source clips.
+
+The browser acceptance test uses a 10-second project with an audio clip offset by one second and trimmed to eight seconds. It decodes the exported WebM and verifies that audio duration exceeds 9.5 seconds, audio and video playback-end durations differ by less than 0.35 seconds, the pre-offset section is silent, the clip is audible, and the post-trim section is silent. Since Chromium can expose an infinite metadata duration for MediaRecorder WebM, the test measures the video's actual playback end instead of trusting video.duration.
+
+GitHub Actions passed for commit 1bc92babbd6c50125a94d9829893836df5267701: TypeScript passed, all 27 unit tests passed, the production build passed, and 19 Playwright browser/server tests passed with one AAC-capability test skipped. The skip is expected on this CI runner because AAC WebCodecs encoding is unavailable.
+
+This verifies a short 10-second WebM A/V alignment case. It does not establish long-duration drift bounds, AAC MP4 audio output, Android behavior or low-memory device performance.
+
 This audit is a source review, not an executed test report. No feature is marked verified end-to-end until CI and browser tests pass.
