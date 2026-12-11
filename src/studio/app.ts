@@ -3157,9 +3157,12 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     audioStripOpen=typeof force==="boolean"?force:!audioStripOpen;
     document.body.classList.toggle("audio-strip-open",audioStripOpen);
     if($("audioTrackStrip"))$("audioTrackStrip").classList.toggle("hidden",!audioStripOpen);
-    if($("toggleAudioStripBtn"))$("toggleAudioStripBtn").classList.toggle("toggle-on",audioStripOpen);
+    if($("toggleAudioStripBtn")){
+      $("toggleAudioStripBtn").classList.toggle("toggle-on",audioStripOpen);
+      $("toggleAudioStripBtn").setAttribute("aria-expanded",String(audioStripOpen));
+    }
+    // Audio is a floating panel; opening it must not resize the stage or refit the canvas.
     drawAudioWaveform();
-    requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
   function assertAudioImportTarget(projectId,trackId,generation,importGeneration=null){
     if(generation!==audioOperationGeneration||(importGeneration!==null&&importGeneration!==audioImportGeneration)||!project||project.project_id!==projectId){
