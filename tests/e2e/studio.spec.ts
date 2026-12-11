@@ -1588,13 +1588,20 @@ test("a reference image import finishing after a project switch is discarded", a
     }) as typeof createImageBitmap;
   });
 
+  const pngDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2;
+    canvas.height = 2;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas unavailable in browser test");
+    context.fillStyle = "#ff0000";
+    context.fillRect(0, 0, 2, 2);
+    return canvas.toDataURL("image/png");
+  });
   await page.locator("#referenceFileInput").setInputFiles({
     name: "late-reference.png",
     mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZsAAAAASUVORK5CYII=",
-      "base64"
-    ),
+    buffer: Buffer.from(pngDataUrl.split(",")[1], "base64"),
   });
   await expect.poll(() => page.evaluate(() =>
     (window as unknown as { __referenceDecodeGate: { started: boolean } }).__referenceDecodeGate.started
