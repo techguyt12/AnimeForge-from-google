@@ -157,6 +157,7 @@ test("Project Library saves and reopens the complete project record", async ({ p
   await expect(page.locator("#stageCanvas")).toBeVisible();
 
   await page.locator("#projectName").fill("Library boundary round trip");
+  await page.locator("#fileMenuBtn").click();
   await page.locator("#libraryBtn").click();
 
   const libraryDialog = page.locator("#libraryModal");
