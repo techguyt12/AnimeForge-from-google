@@ -3554,7 +3554,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
         ?`Project packaged, but ${result.missingAudioCount} audio track${result.missingAudioCount===1?" is":"s are"} missing media. Relink before sharing.`
         :"Portable AnimeForge project package downloaded.");
     }catch(err){
-      if(isProjectSaveSessionCurrent(saveSnapshot,project?.project_id,projectSessionGeneration)){
+      if(saveSnapshot&&isProjectSaveSessionCurrent(saveSnapshot,project?.project_id,projectSessionGeneration)){
         $("saveStatus").textContent="Project not saved · fix the reported issue";
         $("saveStatus").classList.add("unsaved");
       }
