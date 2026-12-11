@@ -13,6 +13,7 @@ export type StudioNavigationProject = Pick<
 
 export interface StudioNavigationBridge {
   getProject: () => StudioNavigationProject;
+  setWorkspacePreset: (preset: "drawing" | "animation" | "storyboarding" | "rigging") => void;
   openNewProjectWizard: () => void;
   openSampleProject: () => void;
   openProjectFile: () => void;
@@ -109,6 +110,32 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
             <h1 id="afProjectTitle">Create a project</h1>
             <p>Choose how you want to begin. The canvas size, orientation, frame rate and paper colour are configured in the project setup wizard.</p>
           </div>
+          <section class="af-nav-mode-section" aria-labelledby="afWorkspaceModeTitle">
+            <div class="af-nav-mode-heading">
+              <div>
+                <h2 id="afWorkspaceModeTitle">Choose your workspace</h2>
+                <p>Pick the kind of work you want to start with. You can change it later.</p>
+              </div>
+            </div>
+            <div class="af-nav-mode-grid" role="group" aria-label="Starting workspace">
+              <button type="button" class="af-nav-mode-card" data-workspace-choice="drawing" aria-pressed="false">
+                <span class="af-nav-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17.5 16.8 4.7a2.2 2.2 0 0 1 3.1 3.1L7.1 20.6 3 21Z"/><path d="m14.8 6.7 3.1 3.1"/></svg></span>
+                <strong>Drawing</strong><span>Focus on the canvas, brushes and artwork.</span>
+              </button>
+              <button type="button" class="af-nav-mode-card is-selected" data-workspace-choice="animation" aria-pressed="true">
+                <span class="af-nav-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4Z"/></svg></span>
+                <strong>Animation</strong><span>Work with frames, timing and playback.</span>
+              </button>
+              <button type="button" class="af-nav-mode-card" data-workspace-choice="storyboarding" aria-pressed="false">
+                <span class="af-nav-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></span>
+                <strong>Storyboarding</strong><span>Plan shots, scene beats and camera ideas.</span>
+              </button>
+              <button type="button" class="af-nav-mode-card" data-workspace-choice="rigging" aria-pressed="false">
+                <span class="af-nav-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m10.8 7.2-4.2 8.4m6.6-8.4 4.2 8.4M7.5 18h9"/></svg></span>
+                <strong>Rigging</strong><span>Start with character joints and pose controls.</span>
+              </button>
+            </div>
+          </section>
           <div class="af-nav-choice-grid">
             <button type="button" class="af-nav-choice af-choice-primary" data-action="new-wizard">
               <span class="af-nav-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
@@ -189,6 +216,7 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
   }
 
   let refreshGeneration = 0;
+  let selectedWorkspacePreset: "drawing" | "animation" | "storyboarding" | "rigging" = "animation";
   let activeView: "home" | "project" | "story" | "studio" = "home";
 
   function setView(view: "home" | "project" | "story" | "studio") {
@@ -325,6 +353,20 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
       return;
     }
 
+    const workspaceChoice = target.closest<HTMLButtonElement>("[data-workspace-choice]");
+    if (workspaceChoice) {
+      const choice = workspaceChoice.dataset.workspaceChoice;
+      if (choice === "drawing" || choice === "animation" || choice === "storyboarding" || choice === "rigging") {
+        selectedWorkspacePreset = choice;
+        shell.querySelectorAll<HTMLButtonElement>("[data-workspace-choice]").forEach((candidate) => {
+          const selected = candidate.dataset.workspaceChoice === choice;
+          candidate.classList.toggle("is-selected", selected);
+          candidate.setAttribute("aria-pressed", String(selected));
+        });
+      }
+      return;
+    }
+
     const routeButton = target.closest<HTMLButtonElement>("[data-route]");
     if (routeButton) {
       const route = routeButton.dataset.route;
@@ -341,9 +383,11 @@ export function createStudioNavigation(bridge: StudioNavigationBridge) {
         showStudio();
         break;
       case "new-wizard":
+        bridge.setWorkspacePreset(selectedWorkspacePreset);
         bridge.openNewProjectWizard();
         break;
       case "sample":
+        bridge.setWorkspacePreset(selectedWorkspacePreset);
         bridge.openSampleProject();
         break;
       case "open-file":
