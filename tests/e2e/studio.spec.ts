@@ -1015,11 +1015,17 @@ test("long WebM export keeps its audio timeline aligned with the video timeline"
     const blob = new Blob([Uint8Array.from(rawBytes)], { type: "video/webm" });
     const url = URL.createObjectURL(blob);
     const video = document.createElement("video");
-    video.preload = "metadata";
+    video.preload = "auto";
+    video.muted = true;
     video.src = url;
+    // Chromium may expose Infinity for a MediaRecorder WebM's metadata
+    // duration. Playback reaching the ended event measures the real duration.
     const videoDuration = await new Promise<number>((resolve, reject) => {
-      video.onloadedmetadata = () => resolve(video.duration);
-      video.onerror = () => reject(new Error("Could not read WebM video duration."));
+      video.onended = () => resolve(video.currentTime);
+      video.onerror = () => reject(new Error("Could not play the exported WebM video."));
+      video.onloadedmetadata = () => {
+        void video.play().catch(reject);
+      };
     });
     const context = new AudioContext();
     try {
