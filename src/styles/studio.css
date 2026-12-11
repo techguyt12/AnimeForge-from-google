@@ -811,3 +811,5 @@ body[data-active-tool="rig"] .context-bar {
   top: 46px;
   max-height: calc(100% - 58px);
 }
+
+.stagebar #toggleInspectorBtn { display: inline-flex !important; }
