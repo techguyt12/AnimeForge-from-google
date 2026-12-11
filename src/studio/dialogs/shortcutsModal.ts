@@ -27,6 +27,8 @@ export function createShortcutsModal() {
         ["Rotate Canvas", "Shift+Alt+Drag"],
         ["Flip View (Mirror)", "F"],
         ["Focus Canvas (Hide UI)", "Tab"],
+        ["Toggle Top Bar", "Ctrl/⌘ + Shift + M"],
+        ["Toggle Timeline Collapse", "Ctrl/⌘ + Shift + T"],
         ["Toggle Inspector / Expand Stage", "\\ / Alt+I"],
         ["Zoom In / Out", "Ctrl/⌘ + Wheel"],
         ["Undo / Redo", "Ctrl/⌘+Z / Y"],
@@ -35,7 +37,7 @@ export function createShortcutsModal() {
     {
       title: "Timeline & Frames",
       items: [
-        ["Step Prev / Next Frame", "← / →"],
+        ["Step Prev / Next Frame", "← / → or , / ."],
         ["Reorder Frame", "Alt + ← / →"],
         ["Duplicate Selection", "Ctrl/⌘ + D"],
         ["Copy / Paste Strokes", "Ctrl/⌘ + C / V"],
