@@ -1079,12 +1079,19 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
   await page.locator("#toggleAudioStripBtn").click();
-  await page.locator("#audioFileInput").setInputFiles({
-    name: "ten-minute-sync-tone.wav",
-    mimeType: "audio/wav",
-    buffer: createTestWav(660, 240, 16_000),
-  });
-  await expect(page.locator("#audioStatus")).toContainText("ten-minute-sync-tone.wav", { timeout: 60_000 });
+  const importLongTrack = async (name: string, frequency: number) => {
+    await page.locator("#audioFileInput").setInputFiles({
+      name,
+      mimeType: "audio/wav",
+      buffer: createTestWav(frequency, 190, 16_000),
+    });
+    await expect(page.locator("#audioStatus")).toContainText(name, { timeout: 60_000 });
+  };
+  await importLongTrack("ten-minute-sync-a.wav", 440);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importLongTrack("ten-minute-sync-b.wav", 660);
+  await page.locator("#audioTrackTabs .add-tab").click();
+  await importLongTrack("ten-minute-sync-c.wav", 880);
 
   await page.evaluate(() => {
     const project = (window as any).animeforge.getProject();
@@ -1096,14 +1103,14 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
       return frame;
     });
     project.fps = 12;
-    project.audioTracks[0] = {
-      ...project.audioTracks[0],
-      offsetFrames: 0,
+    project.audioTracks = project.audioTracks.map((track: any, index: number) => ({
+      ...track,
+      offsetFrames: index * 190 * 12,
       trimStartSec: 0,
-      trimEndSec: 240,
+      trimEndSec: 190,
       volume: 0.8,
       muted: false,
-    };
+    }));
     (window as any).animeforge.render();
   });
 
@@ -1153,9 +1160,10 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
         videoDuration,
         audioDuration: audio.duration,
         startRms: rms(2, 3),
-        middleRms: rms(120, 121),
-        afterClipRms: rms(400, 401),
-        endRms: rms(237, 238),
+        middleRms: rms(200, 201),
+        lateRms: rms(400, 401),
+        endRms: rms(568, 569),
+        afterClipRms: rms(580, 581),
       };
     } finally {
       await context.close();
@@ -1168,6 +1176,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   expect(driftMs, `Ten-minute WebM A/V drift was ${driftMs.toFixed(2)} ms.`).toBeLessThan(20);
   expect(timing.startRms).toBeGreaterThan(0.015);
   expect(timing.middleRms).toBeGreaterThan(0.015);
+  expect(timing.lateRms).toBeGreaterThan(0.015);
   expect(timing.endRms).toBeGreaterThan(0.015);
   expect(timing.afterClipRms).toBeLessThan(0.008);
 });
