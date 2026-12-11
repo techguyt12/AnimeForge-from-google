@@ -436,6 +436,7 @@ test("integrated timeline exposes every layer and keeps the advanced X-Sheet tra
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#currentFrameLabel")).toHaveText("3 / 8");
 
+  await page.locator("#stageViewBtn").click();
   await page.locator("#toggleXSheetBtn").click();
   await expect(page.locator("#xsheetPanel")).toBeVisible();
   await expect(page.locator("#xsheetPanel")).toContainText("2.5D Camera");
@@ -1539,7 +1540,6 @@ test("HSV color picker renders non-black gradients, radial Ink preset switches b
   await page.locator('#radialPalette [data-preset="ink"]').click();
   await expect(page.locator("#brushPreset")).toHaveValue("ink");
 
-  await page.locator("#studioMenuBtn").click();
   await page.locator("#settingsHubMenuBtn").click();
   await expect(page.locator("#settingsHubModal.open")).toBeVisible();
 
