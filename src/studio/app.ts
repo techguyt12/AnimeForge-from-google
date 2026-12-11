@@ -16,6 +16,7 @@ import {
   strokeBounds,
   strokeInsideLasso,
   findStrokeAt,
+  selectionBounds,
   fileSafeName,
   zipCrc32,
   scanlineFloodFill,
@@ -598,7 +599,6 @@ import {
     }
     ctx.restore();
   }
-  function selectionBounds(layer,indices){if(!layer||!indices.length)return null;const boxes=indices.map(i=>strokeBounds(layer.strokes[i])).filter(Boolean);if(!boxes.length)return null;const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y)),right=Math.max(...boxes.map(b=>b.x+b.w)),bottom=Math.max(...boxes.map(b=>b.y+b.h));return{x,y,w:right-x,h:bottom-y};}
   function recordSwatch(hex){
     if(typeof hex!=="string"||!/^#[0-9a-f]{6}$/i.test(hex))return;
     const norm=hex.toLowerCase();
