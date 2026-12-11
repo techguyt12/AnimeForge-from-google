@@ -1,7 +1,11 @@
+import { MAX_AUDIO_ASSET_BYTES, parseAudioAssetRecord } from "./domain/audioAsset";
+import type { AudioAssetRecord, NewAudioAsset } from "./domain/audioAsset";
 import { summarizeLibraryProjectRecord } from "./domain/projectLibrary";
 import type { LibraryProjectRecord, LibraryProjectSummary } from "./domain/projectLibrary";
 import { validateStudioProject } from "./domain/projectValidation";
 
+export { MAX_AUDIO_ASSET_BYTES } from "./domain/audioAsset";
+export type { AudioAssetRecord, NewAudioAsset } from "./domain/audioAsset";
 export type { LibraryProjectSummary } from "./domain/projectLibrary";
 
 const DB_NAME = "animeforge-studio-db";
@@ -9,23 +13,9 @@ const DB_VERSION = 2;
 const STORE_PROJECTS = "projects";
 const STORE_AUDIO_ASSETS = "audioAssets";
 
-export const MAX_AUDIO_ASSET_BYTES = 64 * 1024 * 1024;
 export const MAX_DECODED_AUDIO_BYTES = 96 * 1024 * 1024;
 export const MAX_PROJECT_DECODED_AUDIO_BYTES = 128 * 1024 * 1024;
 export const MAX_PROJECT_PACKAGE_BYTES = 256 * 1024 * 1024;
-
-export interface AudioAssetRecord {
-  assetId: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  sha256: string;
-  createdAt: string;
-  updatedAt: string;
-  blob: Blob;
-}
-
-export interface NewAudioAsset extends AudioAssetRecord {}
 
 function openStudioDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -121,24 +111,28 @@ export async function saveAudioAsset(asset: NewAudioAsset): Promise<void> {
 }
 
 export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
+  if (!Array.isArray(assets)) {
+    throw new Error("The project package contains an invalid audio asset list.");
+  }
   if (!assets.length) return;
+
   const ids = new Set<string>();
+  const validatedAssets: AudioAssetRecord[] = [];
   let totalBytes = 0;
-  for (const asset of assets) {
-    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(asset.assetId) || ids.has(asset.assetId)) {
+  for (const value of assets) {
+    const asset = parseAudioAssetRecord(value);
+    if (!asset) {
+      throw new Error("An audio asset record is invalid or damaged.");
+    }
+    if (ids.has(asset.assetId)) {
       throw new Error("The project package contains an invalid or duplicate audio asset ID.");
     }
     ids.add(asset.assetId);
-    if (!(asset.blob instanceof Blob) || asset.blob.size !== asset.size || asset.size <= 0 || asset.size > MAX_AUDIO_ASSET_BYTES) {
-      throw new Error("An audio asset has an invalid size.");
-    }
     totalBytes += asset.size;
     if (totalBytes > MAX_PROJECT_PACKAGE_BYTES) {
       throw new Error("Audio media exceeds the 256 MiB project package limit.");
     }
-    if (!/^[a-f0-9]{64}$/i.test(asset.sha256)) {
-      throw new Error("An audio asset has an invalid SHA-256 checksum.");
-    }
+    validatedAssets.push(asset);
   }
 
   const db = await openStudioDb();
@@ -147,10 +141,10 @@ export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
     const tx = db.transaction(STORE_AUDIO_ASSETS, "readwrite");
     const completed = waitForTransaction(tx, "Failed to store project audio media.");
     const store = tx.objectStore(STORE_AUDIO_ASSETS);
-    for (const asset of assets) {
+    for (const asset of validatedAssets) {
       const request = store.get(asset.assetId);
       request.onsuccess = () => {
-        const existing = request.result as AudioAssetRecord | undefined;
+        const existing = parseAudioAssetRecord(request.result);
         if (existing && existing.sha256 !== asset.sha256) {
           conflictError = new Error(
             `Audio asset ID "${asset.assetId}" already belongs to different media. The existing file was preserved.`
@@ -159,6 +153,7 @@ export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
           return;
         }
         try {
+          // A damaged stale row is replaced only by a fully validated record.
           store.put(asset);
         } catch (error) {
           // IndexedDB can throw synchronously here (for example QuotaExceededError
@@ -189,7 +184,7 @@ export async function getAudioAsset(assetId: string): Promise<AudioAssetRecord |
     const completed = waitForTransaction(tx, "Could not finish reading stored audio media.");
     const req = tx.objectStore(STORE_AUDIO_ASSETS).get(assetId);
     const result = await new Promise<AudioAssetRecord | null>((resolve, reject) => {
-      req.onsuccess = () => resolve((req.result as AudioAssetRecord | undefined) || null);
+      req.onsuccess = () => resolve(parseAudioAssetRecord(req.result));
       req.onerror = () => reject(req.error || new Error("Could not read stored audio media."));
     });
     await completed;
