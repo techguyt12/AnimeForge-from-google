@@ -4112,7 +4112,7 @@ import {
       }
       const exportStart=performance.now();
       const waitUntilTimelineSec=async(targetSec)=>{
-        if(audioCtx){
+        if(hasAudioTracks&&audioCtx){
           const targetAudioTime=audioStartTime+targetSec;
           while(audioCtx.currentTime<targetAudioTime){
             const remainingMs=(targetAudioTime-audioCtx.currentTime)*1000;
