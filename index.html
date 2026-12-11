@@ -4140,11 +4140,13 @@ import {
       // Capture one final video frame near that audio-tail boundary so the two
       // encoded tracks finish together. AudioContext is the master clock when
       // audio is present; performance.now() is used for silent video exports.
-      // Keep the final audio-backed video frame close to the project endpoint.
-      // A 50 ms lead measured 32 ms of endpoint drift in the ten-minute Windows
-      // acceptance run; 25 ms leaves time for the browser to commit the frame
-      // while reducing the encoded video tail gap. Silent exports retain 10 ms.
-      const finalFrameLeadSec=hasAudioTracks?0.025:0.01;
+      // Keep the final audio-backed video frame very close to the project endpoint.
+      // The ten-minute Windows acceptance run measured 26 ms drift with a 25 ms
+      // lead, so request the final frame 5 ms before the audio timeline ends.
+      // The recorder is stopped only after the audio master clock reaches the
+      // project endpoint, leaving the explicit frame request time to be encoded.
+      // Silent exports retain a 10 ms lead.
+      const finalFrameLeadSec=hasAudioTracks?0.005:0.01;
       const finalVideoFrameTime=Math.max(0,totalExportSec-finalFrameLeadSec);
       let step=0;
 
