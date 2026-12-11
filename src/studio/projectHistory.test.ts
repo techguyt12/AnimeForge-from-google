@@ -148,6 +148,40 @@ test("undo and redo move snapshots between stacks without losing the current sta
   assert.equal(redo.length, 0);
 });
 
+test("failed undo validation leaves both history stacks unchanged", () => {
+  const undo = [createProjectHistorySnapshot(project("Damaged undo"))];
+  const redo = [createProjectHistorySnapshot(project("Existing redo"))];
+  const current = createProjectHistorySnapshot(project("Current"));
+  const beforeUndo = [...undo];
+  const beforeRedo = [...redo];
+
+  assert.throws(
+    () => takeProjectUndoSnapshot(undo, redo, current, () => {
+      throw new Error("Reference image asset is unavailable");
+    }),
+    /Reference image asset is unavailable/
+  );
+  assert.deepEqual(undo, beforeUndo);
+  assert.deepEqual(redo, beforeRedo);
+});
+
+test("failed redo validation leaves both history stacks unchanged", () => {
+  const undo = [createProjectHistorySnapshot(project("Existing undo"))];
+  const redo = [createProjectHistorySnapshot(project("Damaged redo"))];
+  const current = createProjectHistorySnapshot(project("Current"));
+  const beforeUndo = [...undo];
+  const beforeRedo = [...redo];
+
+  assert.throws(
+    () => takeProjectRedoSnapshot(undo, redo, current, () => {
+      throw new Error("Reference image asset is unavailable");
+    }),
+    /Reference image asset is unavailable/
+  );
+  assert.deepEqual(undo, beforeUndo);
+  assert.deepEqual(redo, beforeRedo);
+});
+
 test("undo and redo return null without mutating empty stacks", () => {
   const undo: ProjectHistorySnapshot[] = [];
   const redo: ProjectHistorySnapshot[] = [];
