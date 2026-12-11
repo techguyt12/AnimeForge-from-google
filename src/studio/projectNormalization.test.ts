@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PROJECT_SCHEMA, PROJECT_VERSION } from "./constants";
-import type { StudioProjectInput } from "./project";
-import { normalizeStudioProject } from "./projectNormalization";
+import { PROJECT_SCHEMA, PROJECT_VERSION } from "./domain/constants";
+import type { StudioProjectInput } from "./domain/project";
+import { normalizeStudioProject } from "./domain/projectNormalization";
 
 function legacyProject(): StudioProjectInput {
   return {
