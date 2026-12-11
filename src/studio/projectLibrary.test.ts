@@ -68,16 +68,14 @@ test("library summary applies safe defaults to missing optional metadata", () =>
 });
 
 test("library summary keeps the historical one-frame fallback when frames are missing", () => {
-  const record = validRecord() as LibraryProjectRecord & { frames: unknown };
+  const record = validRecord();
   (record as unknown as { frames: unknown }).frames = null;
 
   assert.equal(summarizeLibraryProjectRecord(record)?.frameCount, 1);
 });
 
 test("library summary uses safe canvas defaults for malformed dimensions", () => {
-  const record = validRecord() as LibraryProjectRecord & {
-    canvas: { width: number; height: number; background?: string };
-  };
+  const record = validRecord();
   (record.canvas as unknown as { width: unknown }).width = Number.NaN;
   (record.canvas as unknown as { height: unknown }).height = 99999;
 
