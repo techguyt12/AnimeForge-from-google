@@ -1141,12 +1141,11 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   test.setTimeout(20 * 60 * 1000);
 
   await page.goto("/");
-  const codecSupport = await page.evaluate(() => {
-    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
-    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-      || MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus");
-  });
-  test.skip(!codecSupport, "This browser does not expose WebM recording with Opus audio.");
+  const codecSupport = await supportsTimestampedWebM(page);
+  test.skip(
+    !codecSupport,
+    "Timestamped WebM requires VP9 or VP8 VideoEncoder and stereo Opus AudioEncoder support."
+  );
 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
@@ -1326,12 +1325,11 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
 
 test("WebM export decodes a real multi-track mix with offsets, trim, mute and master volume", async ({ page }) => {
   await page.goto("/");
-  const codecSupport = await page.evaluate(() => {
-    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return false;
-    return MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-      || MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus");
-  });
-  test.skip(!codecSupport, "This browser does not expose WebM recording with Opus audio.");
+  const codecSupport = await supportsTimestampedWebM(page);
+  test.skip(
+    !codecSupport,
+    "Timestamped WebM requires VP9 or VP8 VideoEncoder and stereo Opus AudioEncoder support."
+  );
 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#sampleProjectBtn").click();
