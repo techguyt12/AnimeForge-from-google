@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - "repair/**"
+      - "parity/**"
   pull_request:
     branches:
       - main
+      - "repair/**"
 
 permissions:
   contents: read

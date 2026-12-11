@@ -28,15 +28,20 @@ svg.ico{width:16px;height:16px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 .quiet{background:transparent;border-color:transparent}
 .quiet:hover{background:var(--panel2);border-color:var(--line)}
 .danger:hover{background:rgba(240,116,130,.18);border-color:var(--red);color:var(--red)}
-.app{height:100%;width:100%;max-width:100vw;min-height:540px;display:grid;grid-template-rows:52px minmax(0,1fr) 204px;overflow:hidden}
-body.audio-strip-open .app{grid-template-rows:52px minmax(0,1fr) 264px}
+.app{--timeline-height:280px;height:100%;width:100%;max-width:100vw;min-height:540px;display:grid;grid-template-rows:52px minmax(0,1fr) var(--timeline-height);overflow:hidden}
+body.audio-strip-open .app{--timeline-height:340px}
+body.focus-mode .app{--timeline-height:0px}
 body.focus-mode .app{grid-template-rows:0px minmax(0,1fr) 0px}
 body.focus-mode .topbar,body.focus-mode .toolbar,body.focus-mode .inspector,body.focus-mode .timeline{display:none!important}
 body.focus-mode .workspace{grid-template-columns:minmax(0,1fr)!important}
 .topbar{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--topbar-bg);backdrop-filter:blur(10px);z-index:20;min-width:0}
-.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:14px;letter-spacing:-.2px;white-space:nowrap;flex-shrink:0}
-.brand-mark{width:28px;height:28px;border-radius:8px;background:linear-gradient(145deg,#66ecd0,#2ca88d);display:grid;place-items:center;color:#06211b;font-weight:900;font-size:15px;box-shadow:0 4px 12px rgba(82,226,190,.25)}
-.brand small{display:block;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.4px;margin-top:1px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;min-width:0;flex-shrink:0}
+.brand-logo{display:block;width:38px;height:29px;flex:0 0 auto;object-fit:contain;filter:drop-shadow(0 0 8px rgba(39,201,237,.22))}
+.brand-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand-wordmark{display:flex;align-items:baseline;font-size:16px;line-height:1;font-weight:850;letter-spacing:-.55px}
+.brand-wordmark span:first-child{color:#eef4ff}
+.brand-wordmark span:last-child{background:linear-gradient(105deg,#53eee7,#2db9f0 58%,#4b91ff);background-clip:text;-webkit-background-clip:text;color:transparent}
+.brand small{display:block;color:#91a5c0;font-size:9px;font-weight:700;letter-spacing:.45px;margin-top:2px}
 .divider-v{height:22px;width:1px;background:var(--line);flex-shrink:0}
 .project-title{min-width:72px;max-width:210px;display:flex;align-items:center}
 .project-title input{min-width:0;width:100%;background:transparent;border:1px solid transparent;border-radius:7px;color:var(--text);padding:5px 8px;font-weight:650;font-size:13px}
@@ -214,22 +219,50 @@ body.audio-strip-open .timeline{grid-template-rows:44px auto minmax(0,1fr) 24px}
 .scrubber-wrap{display:flex;align-items:center;gap:6px;min-width:100px;max-width:170px}
 .scrubber-wrap input{width:100%;accent-color:var(--accent)}
 .play-button{background:var(--accent-soft);border-color:rgba(82,226,190,.48);color:var(--accent2);font-weight:700}
-.frames-strip{display:flex;gap:8px;align-items:center;padding:8px 12px;overflow-x:auto;overflow-y:hidden}
-.frame-card{flex:0 0 108px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:5px;cursor:grab;position:relative;transition:border-color .14s,transform .12s,box-shadow .14s}
-.frame-card:hover{border-color:var(--muted);transform:translateY(-1px)}
+.frames-strip{--timeline-label-width:204px;display:block;min-height:0;padding:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;position:relative}
+.timeline-ruler-row,.timeline-track-row{display:grid;grid-template-columns:var(--timeline-label-width) max-content;width:max-content;min-width:100%;padding:0 12px}
+.timeline-ruler-row{position:sticky;top:0;z-index:4;min-height:58px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.timeline-axis-label,.timeline-track-label{position:sticky;left:0;z-index:2;width:var(--timeline-label-width);min-width:0;border-right:1px solid var(--line);background:var(--row-head);color:var(--row-head-text)}
+.timeline-axis-label{display:flex;flex-direction:column;justify-content:center;padding:6px 12px;font-size:10px;font-weight:700;letter-spacing:.5px}
+.timeline-axis-label small{margin-top:3px;color:var(--muted);font-size:9px;font-weight:500;letter-spacing:0}
+.frame-ruler-cells,.timeline-track-cels{display:grid;grid-template-columns:var(--timeline-columns,64px);column-gap:4px;align-items:center}
+.frame-card{display:grid;grid-template-rows:29px 14px;gap:1px;width:100%;min-width:0;height:52px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:3px;cursor:grab;position:relative;transition:border-color .14s,background .14s,box-shadow .14s}
+.frame-card:hover{border-color:var(--muted);background:var(--panel3)}
 .frame-card:active{cursor:grabbing}
-.frame-card.selected{border:2px solid var(--accent);padding:4px;background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
+.frame-card.selected{border:2px solid var(--accent);padding:2px;background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft)}
 .frame-card.multi-selected:not(.selected){border-color:var(--accent2);background:var(--panel3)}
-.frame-card.in-loop::after{content:"";position:absolute;top:0;left:8px;right:8px;height:2px;background:var(--orange);border-radius:2px}
+.frame-card.in-loop::after{content:"";position:absolute;top:0;left:6px;right:6px;height:2px;background:var(--orange);border-radius:2px}
 .frame-card.dragging{opacity:.36}
 .frame-card.drag-over{border-color:var(--orange);box-shadow:0 0 0 2px rgba(244,183,104,.26)}
-.frame-card canvas{display:block;width:96px;height:54px;background:#fff;border-radius:4px}
-.frame-num{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums}
-.frame-hold-pill{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent2);border-radius:99px;padding:1px 4px;font-size:9px}
-.frame-hold-pill button{padding:0 3px;border:0;background:transparent;color:inherit;font-size:10px;line-height:1;min-width:12px}
+.frame-select{display:block;width:100%;height:29px;min-width:0;padding:0;border:0;border-radius:3px;background:transparent;overflow:hidden}
+.frame-select:hover{background:transparent;border-color:transparent}
+.frame-select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.frame-select canvas{display:block;width:100%;height:29px;background:#fff;border-radius:3px}
+.frame-num{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;color:var(--text);margin-top:1px;font-variant-numeric:tabular-nums;min-width:0}
+.frame-duration{color:var(--accent2);font-size:8px}
+.frame-hold-pill{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent2);border-radius:99px;padding:0 3px;font-size:8px;white-space:nowrap}
+.frame-hold-pill button{padding:0 2px;border:0;background:transparent;color:inherit;font-size:9px;line-height:1;min-width:10px}
+.timeline-track-row{min-height:42px;border-bottom:1px solid rgba(38,50,68,.75);background:var(--panel)}
+.timeline-track-row.hidden-layer .timeline-cel{opacity:.5}
+.timeline-track-label{display:flex;align-items:center;gap:2px;padding:4px 5px;z-index:1}
+.timeline-track-label.active{background:var(--accent-soft)}
+.timeline-track-control,.timeline-track-order{width:22px;height:25px;flex:0 0 auto;padding:2px;border:0;background:transparent;color:var(--muted);font-size:11px}
+.timeline-track-control:hover,.timeline-track-order:hover{color:var(--text)}
+.timeline-track-control[aria-pressed="true"]{color:var(--accent2)}
+.timeline-track-name{flex:1;min-width:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:3px 4px;border:0;background:transparent;color:var(--text);font-size:10px;font-weight:600}
+.timeline-track-label.active .timeline-track-name{color:var(--text)}
+.timeline-track-order-actions{display:flex;flex:0 0 auto}
+.timeline-track-cels{min-height:42px}
+.timeline-cel{width:100%;height:32px;min-width:0;padding:2px 4px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);color:var(--muted);font-size:9px;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-cel.has-art{background:var(--accent-soft);border-color:var(--accent);color:var(--accent2);font-weight:650}
+.timeline-cel.empty{background:repeating-linear-gradient(135deg,var(--panel2) 0 6px,var(--panel3) 6px 12px);border-style:dashed}
+.timeline-cel.current{border-color:var(--accent);box-shadow:inset 0 0 0 1px rgba(82,226,190,.38);color:var(--text)}
+.timeline-cel.multi-selected:not(.current){border-color:var(--accent2);background-color:var(--panel3)}
+.timeline-cel:focus-visible{z-index:1}
+.timeline-track-cels.cel-track{min-width:0}
 .timeline-foot{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:10px;color:var(--muted);border-top:1px solid var(--line);min-width:0} .timeline-foot .shortcut-help{white-space:nowrap}
 .timeline-foot .spacer{flex:1}
-.toast{position:fixed;right:18px;bottom:218px;z-index:95;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12px;font-weight:500;color:var(--text);box-shadow:var(--shadow);opacity:0;transform:translateY(8px);pointer-events:none;transition:.18s;display:flex;align-items:center;gap:10px}
+.toast{position:fixed;right:18px;bottom:calc(var(--timeline-height,280px) + 18px);z-index:95;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12px;font-weight:500;color:var(--text);box-shadow:var(--shadow);opacity:0;transform:translateY(8px);pointer-events:none;transition:.18s;display:flex;align-items:center;gap:10px}
 .toast.show{opacity:1;transform:translateY(0);pointer-events:auto}
 .toast button{padding:3px 8px;font-size:11px;border-radius:6px;background:var(--accent-soft);border-color:var(--accent);color:var(--accent2);font-weight:700}
 .toast button.hidden{display:none}
@@ -268,13 +301,13 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
 .screening-controls button{padding:6px 14px;border-radius:99px;font-weight:600}
 .inspector{transition:width .28s cubic-bezier(0.16,1,0.3,1),transform .28s cubic-bezier(0.16,1,0.3,1),opacity .2s}
 .toolbar,.panel-heading,.inspector-tab{transition:all .28s cubic-bezier(0.16,1,0.3,1)}
-@media(max-width:980px){.workspace{grid-template-columns:minmax(0,1fr) 236px}body.inspector-collapsed .workspace{grid-template-columns:minmax(0,1fr) 0px}.scrubber-wrap{display:none}.status,.divider-v{display:none}}
+@media(max-width:980px){.workspace{grid-template-columns:minmax(0,1fr) 236px}body.inspector-collapsed .workspace{grid-template-columns:minmax(0,1fr) 0px}.scrubber-wrap{display:none}.status,.divider-v{display:none}.frames-strip{--timeline-label-width:184px}}
 @media(max-width:768px){
-  .app{grid-template-rows:46px minmax(0,1fr) 176px}
-  body.audio-strip-open .app{grid-template-rows:46px minmax(0,1fr) 272px}
-  .brand small,.brand-name,.tool-bottom,.stage-hint{display:none}
+  .app{--timeline-height:176px;grid-template-rows:46px minmax(0,1fr) var(--timeline-height)}
+  body.audio-strip-open .app{--timeline-height:272px}
+  .brand-copy,.tool-bottom,.stage-hint{display:none}
   .topbar{padding:0 8px;gap:4px}
-  .brand-mark{width:26px;height:26px;font-size:13px}
+  .brand-logo{width:34px;height:26px}
   .menu-btn,.ai-chip,#saveProjectBtn{padding:5px 7px;font-size:11px}
   .project-title{min-width:44px;max-width:80px}
   .project-title input{padding:4px 5px;font-size:11px}
@@ -304,8 +337,10 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
   .timeline-head button{font-size:10px;padding:4px 6px}
   #frameSelectionHint,.timeline-foot .shortcut-help{display:none}
   .timeline-foot{justify-content:flex-end}
-  .frame-card{flex-basis:88px}
-  .frame-card canvas{width:76px;height:43px}
+  .frames-strip{--timeline-label-width:156px}
+  .timeline-track-label{gap:1px;padding:3px 2px}
+  .timeline-track-control,.timeline-track-order{width:18px}
+  .timeline-track-name{font-size:9px;min-width:24px}
   .mobile-dock{display:none!important}
 }
 </style>
@@ -313,7 +348,7 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><div class="brand-mark">A</div><div class="brand-name">AnimeForge<small>2D Studio · v2.0</small></div></div>
+    <div class="brand" aria-label="AnimeForge 2D Animation Studio"><img class="brand-logo" src="/animeforge-mark.svg" alt=""><div class="brand-copy"><span class="brand-wordmark"><span>Anime</span><span>Forge</span></span><small>2D Animation Studio</small></div></div>
     <div class="divider-v"></div>
     <div class="project-title"><input id="projectName" aria-label="Project name" value="Untitled animation"></div>
     <span id="saveStatus" class="status">Saved locally</span>
@@ -324,7 +359,7 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
         <div id="fileMenuPopover" class="menu-popover" role="menu">
           <button id="newProjectBtn" type="button" role="menuitem"><span>New Project</span><span class="menu-hint">Blank</span></button>
           <button id="sampleProjectBtn" type="button" role="menuitem"><span>Open Sample</span><span class="menu-hint">8 frames</span></button>
-          <button id="openProjectBtn" type="button" role="menuitem"><span>Open File…</span><span class="menu-hint">.json</span></button>
+          <button id="openProjectBtn" type="button" role="menuitem"><span>Open File…</span><span class="menu-hint">.animeforge / .json</span></button>
           <div class="menu-sep"></div>
           <button id="libraryBtn" type="button" role="menuitem"><span>Project Library</span><span class="menu-hint">IndexedDB</span></button>
         </div>
@@ -357,7 +392,7 @@ body.pure-white-canvas .stage-area{background:#f4f6f9!important}
         </div>
       </div>
     </div>
-    <input id="openProjectInput" type="file" accept=".json,.animeforge,application/json" class="hidden">
+    <input id="openProjectInput" type="file" accept=".json,.animeforge,application/json,application/zip" class="hidden">
   </header>
   <main class="workspace">
     <aside class="toolbar" aria-label="Drawing tools">
@@ -644,14 +679,29 @@ import {
   snapPointToRuler,
   clampAudioClip,
   audioSampleTimeForFrame,
+  buildAudioPlaybackSchedule,
   normalizeAudioTracks,
   resolveFontCss,
   extractMagicWandRegion,
 } from "/src/studio/logic.ts";
 import { encodeAnimatedGif } from "/src/studio/gifEncoder.ts";
 import { exportProjectMp4 } from "/src/studio/mp4Exporter.ts";
+import { exportProjectWebM } from "/src/studio/webmExporter.ts";
 import { drawRigPose, hitTestRigHandle } from "/src/studio/rigRenderer.ts";
 import { createStudioModals } from "/src/studio/modals.ts";
+import { createStoredZip, readStoredZip } from "/src/studio/projectPackage.ts";
+import {
+  createAudioAsset,
+  deleteAudioAsset,
+  getAudioAsset,
+  saveAudioAsset,
+  saveAudioAssets,
+  sha256Blob,
+  MAX_AUDIO_ASSET_BYTES,
+  MAX_DECODED_AUDIO_BYTES,
+  MAX_PROJECT_DECODED_AUDIO_BYTES,
+  MAX_PROJECT_PACKAGE_BYTES,
+} from "/src/studio/storage.ts";
 (() => {
   "use strict";
   let W = CANVAS_WIDTH, H = CANVAS_HEIGHT;
@@ -663,8 +713,11 @@ import { createStudioModals } from "/src/studio/modals.ts";
   let selectedReferenceId=null, referenceDrag=null, hoverPoint=null, panDrag=null, opacitySnapshotTaken=false, activeEraserPreview=null;
   let xsheetOpen=false, cameraPreviewEnabled=true, activeRigDrag=null, fxSnapshotTaken=false;
   const audioBuffers=new Map();
-  let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false;
-  let audioStripOpen=false, audioRecorder=null, audioRecording=false, audioStripDrag=null, lastAudioGrainAt=0;
+  const missingAudioTrackIds=new Set();
+  const memoryLimitedAudioTrackIds=new Set();
+  let audioHydrationGeneration=0, audioOperationGeneration=0, audioImportGeneration=0;
+  let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
+  let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioMicRequestPending=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
   let viewFlipped=false, viewAngleDeg=0, rotateDrag=null, focusMode=false, spaceDown=false, spaceUsedForPan=false, soloLayerId=null;
   let rulerGuide={mode:"off",cx:CANVAS_WIDTH/2,cy:CANVAS_HEIGHT/2,angleDeg:0,rx:160,ry:95}, rulerDrag=null;
@@ -702,6 +755,33 @@ import { createStudioModals } from "/src/studio/modals.ts";
     clearLayerBitmapCache();
     updateZoom(zoom);
     fitStageZoom();
+  }
+  function resetAudioRuntime(){
+    audioHydrationGeneration++;
+    audioOperationGeneration++;
+    audioImportGeneration++;
+    // A project switch invalidates pending imports/recordings. Stop microphone
+    // capture now; the eventual onstop callback also checks its generation.
+    if(audioRecorder&&audioRecorder.state!=="inactive"){
+      try{audioRecorder.stop();}catch(_){}
+    }
+    if(audioRecorderStream){
+      audioRecorderStream.getTracks().forEach(track=>track.stop());
+      audioRecorderStream=null;
+    }
+    audioRecorder=null;
+    audioRecording=false;
+    audioMicRequestPending=false;
+    if($("recordAudioBtn")){
+      $("recordAudioBtn").disabled=false;
+      $("recordAudioBtn").textContent="● Mic";
+      $("recordAudioBtn").classList.remove("rec-active");
+    }
+    audioBuffers.clear();
+    missingAudioTrackIds.clear();
+    memoryLimitedAudioTrackIds.clear();
+    activeTrackId=null;
+    loadedAudioBuffer=null;
   }
   function newProject(name="Untitled animation") {
     const layer=emptyLayer("Drawing", "layer-1");
@@ -847,7 +927,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
   function scheduleAutosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(persistLocalDraft,650);}
   function markDirty(allFrames=false,visualChange=true){if(visualChange){if(allFrames)invalidateAllFrameThumbnails();else invalidateFrameThumbnail(project.frames[currentFrame]);}dirty=true;project.updated_at=new Date().toISOString();$("saveStatus").textContent="Unsaved changes";$("saveStatus").classList.add("unsaved");scheduleAutosave();if(!isRemoteUpdate&&collabSocket&&collabSocket.readyState===WebSocket.OPEN){collabSocket.send(JSON.stringify({type:"project:sync",opId:makeId("op"),projectSnapshot:project}));}}
   function snapshot(){undoStack.push(historySnapshot());if(undoStack.length>40)undoStack.shift();redoStack=[];pruneReferenceAssetStore();updateUndoButtons();}
-  function restoreSnapshot(raw){clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);$("projectName").value=project.name;markDirty();renderAll();}
+  function restoreSnapshot(raw){clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);void restoreAudioAssetsForProject(project);$("projectName").value=project.name;markDirty();renderAll();}
   function updateUndoButtons(){$("undoBtn").disabled=undoStack.length===0;$("redoBtn").disabled=redoStack.length===0;}
   function undo(){if(!undoStack.length)return;redoStack.push(historySnapshot());restoreSnapshot(undoStack.pop());pruneReferenceAssetStore();updateUndoButtons();toast("Undo");}
   function redo(){if(!redoStack.length)return;undoStack.push(historySnapshot());restoreSnapshot(redoStack.pop());pruneReferenceAssetStore();updateUndoButtons();toast("Redo");}
@@ -1384,53 +1464,239 @@ import { createStudioModals } from "/src/studio/modals.ts";
     if($("loopInBtn")){$("loopInBtn").classList.toggle("toggle-on",loopStart!==null);$("loopInBtn").textContent=loopStart!==null?`[ In ${range.start+1}`:"[ In";}
     if($("loopOutBtn")){$("loopOutBtn").classList.toggle("toggle-on",loopEnd!==null);$("loopOutBtn").textContent=loopEnd!==null?`Out ${range.end+1} ]`:"Out ]";}
   }
+  function timelineFrameWidth(frame){return Math.max(84,Math.min(132,Math.round(78+Math.max(1,frame.duration||1)*1.1)));}
   function renderFramesStrip(){
     normalizeFrameSelection();
     const strip=$("framesStrip");
+    const previousScrollLeft=strip.scrollLeft,previousScrollTop=strip.scrollTop;
     if(frameThumbObserver)frameThumbObserver.disconnect();
     strip.innerHTML="";
     ensureFrameThumbObserver();
+    const layers=project.frames[currentFrame].layers.slice().reverse();
+    const widths=project.frames.map(timelineFrameWidth);
+    const columns=widths.map(width=>width+"px").join(" ");
+    strip.setAttribute("role","grid");
+    strip.setAttribute("aria-rowcount",String(layers.length+1));
+    strip.setAttribute("aria-colcount",String(project.frames.length+1));
+
     const hasLoopRange=loopStart!==null||loopEnd!==null;
     const loopRange=clampLoopRange(loopStart,loopEnd,project.frames.length);
+    const rulerRow=document.createElement("div");
+    rulerRow.className="timeline-ruler-row";
+    rulerRow.setAttribute("role","row");
+    const rulerLabel=document.createElement("div");
+    rulerLabel.className="timeline-axis-label";
+    rulerLabel.setAttribute("role","rowheader");
+    const rulerTitle=document.createElement("span");
+    rulerTitle.textContent="FRAMES";
+    const rulerNote=document.createElement("small");
+    rulerNote.textContent="Holds scale each column";
+    rulerLabel.append(rulerTitle,rulerNote);
+    const rulerCells=document.createElement("div");
+    rulerCells.className="frame-ruler-cells";
+    rulerCells.style.gridTemplateColumns=columns;
+    rulerRow.append(rulerLabel,rulerCells);
+    strip.append(rulerRow);
+
     project.frames.forEach((frame,i)=>{
       const card=document.createElement("div");
-      card.setAttribute("role","button");card.tabIndex=0;
+      card.setAttribute("role","group");
       card.className="frame-card"+(i===currentFrame?" selected":"")+(selectedFrameIndices.has(i)?" multi-selected":"")+(hasLoopRange&&i>=loopRange.start&&i<=loopRange.end?" in-loop":"");
-      card.title=`Frame ${i+1} · Shift-click range · Ctrl/⌘-click toggle`;
-      card.setAttribute("aria-label",`Frame ${i+1}${selectedFrameIndices.has(i)?", selected":""}`);
-      card.setAttribute("aria-pressed",String(selectedFrameIndices.has(i)));
+      card.title="Frame "+(i+1)+" · Shift-click range · Ctrl/⌘-click toggle";
+      card.setAttribute("aria-label","Frame "+(i+1));
       card.draggable=!playing;
       card.dataset.frameIndex=String(i);
-      const thumb=document.createElement("canvas");thumb.width=FRAME_THUMB_WIDTH;thumb.height=FRAME_THUMB_HEIGHT;thumb.dataset.frameIndex=String(i);
-      const num=document.createElement("div");num.className="frame-num";
-      const a=document.createElement("span");a.textContent=String(i+1).padStart(2,"0");
-      const holdPill=document.createElement("span");holdPill.className="frame-hold-pill";
-      const holdMinus=document.createElement("button");holdMinus.type="button";holdMinus.textContent="−";holdMinus.title="Decrease frame hold";holdMinus.setAttribute("aria-label",`Decrease frame ${i+1} hold`);
-      holdMinus.onclick=e=>{e.stopPropagation();updateSingleFrameHold(i,-1);};
-      const holdVal=document.createElement("span");holdVal.className="frame-duration";holdVal.textContent=`${frame.duration||1}f`;
-      const holdPlus=document.createElement("button");holdPlus.type="button";holdPlus.textContent="+";holdPlus.title="Increase frame hold";holdPlus.setAttribute("aria-label",`Increase frame ${i+1} hold`);
-      holdPlus.onclick=e=>{e.stopPropagation();updateSingleFrameHold(i,1);};
-      holdPill.append(holdMinus,holdVal,holdPlus);
-      num.append(a,holdPill);card.append(thumb,num);
-      card.onclick=e=>selectFrameCard(Number(card.dataset.frameIndex),e);
-      card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectFrameCard(i,e);}};
-      card.addEventListener("dragstart",e=>{e.dataTransfer.effectAllowed="move";const dragIndices=selectedFrameIndices.has(i)?[...selectedFrameIndices].sort((a,b)=>a-b):[i];e.dataTransfer.setData("text/plain",dragIndices.join(","));card.classList.add("dragging");});
-      card.addEventListener("dragend",()=>{card.classList.remove("dragging");strip.querySelectorAll(".frame-card.drag-over").forEach(el=>el.classList.remove("drag-over"));});
-      card.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect="move";card.classList.add("drag-over");});
+
+      const thumb=document.createElement("canvas");
+      thumb.width=FRAME_THUMB_WIDTH;
+      thumb.height=FRAME_THUMB_HEIGHT;
+      thumb.dataset.frameIndex=String(i);
+      const selectButton=document.createElement("button");
+      selectButton.type="button";
+      selectButton.className="frame-select";
+      selectButton.setAttribute("aria-label","Select frame "+(i+1));
+      selectButton.setAttribute("aria-current",String(i===currentFrame));
+      selectButton.setAttribute("aria-pressed",String(selectedFrameIndices.has(i)));
+      selectButton.tabIndex=i===currentFrame?0:-1;
+      selectButton.title="Select frame "+(i+1);
+      selectButton.append(thumb);
+      const num=document.createElement("div");
+      num.className="frame-num";
+      const number=document.createElement("span");
+      number.textContent=String(i+1).padStart(2,"0");
+      const holdPill=document.createElement("span");
+      holdPill.className="frame-hold-pill";
+      const holdMinus=document.createElement("button");
+      holdMinus.type="button";
+      holdMinus.textContent="−";
+      holdMinus.title="Decrease frame hold";
+      holdMinus.setAttribute("aria-label","Decrease frame "+(i+1)+" hold");
+      holdMinus.onclick=event=>{event.stopPropagation();updateSingleFrameHold(i,-1);};
+      const holdValue=document.createElement("span");
+      holdValue.className="frame-duration";
+      holdValue.textContent=(frame.duration||1)+"f";
+      const holdPlus=document.createElement("button");
+      holdPlus.type="button";
+      holdPlus.textContent="+";
+      holdPlus.title="Increase frame hold";
+      holdPlus.setAttribute("aria-label","Increase frame "+(i+1)+" hold");
+      holdPlus.onclick=event=>{event.stopPropagation();updateSingleFrameHold(i,1);};
+      holdPill.append(holdMinus,holdValue,holdPlus);
+      num.append(number,holdPill);
+      card.append(selectButton,num);
+      selectButton.onclick=event=>{selectFrameCard(Number(card.dataset.frameIndex),event);focusTimelineFrameCard(currentFrame);};
+      card.addEventListener("dragstart",event=>{
+        event.dataTransfer.effectAllowed="move";
+        const dragIndices=selectedFrameIndices.has(i)?[...selectedFrameIndices].sort((a,b)=>a-b):[i];
+        event.dataTransfer.setData("text/plain",dragIndices.join(","));
+        card.classList.add("dragging");
+      });
+      card.addEventListener("dragend",()=>{
+        card.classList.remove("dragging");
+        strip.querySelectorAll(".frame-card.drag-over").forEach(element=>element.classList.remove("drag-over"));
+      });
+      card.addEventListener("dragover",event=>{event.preventDefault();event.dataTransfer.dropEffect="move";card.classList.add("drag-over");});
       card.addEventListener("dragleave",()=>card.classList.remove("drag-over"));
-      card.addEventListener("drop",e=>{e.preventDefault();card.classList.remove("drag-over");const from=e.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger),to=Number(card.dataset.frameIndex);if(from.length>1)moveFrameGroup(from,to);else moveFrame(from[0],to);});
-      strip.append(card);
+      card.addEventListener("drop",event=>{
+        event.preventDefault();
+        card.classList.remove("drag-over");
+        const from=event.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger);
+        const to=Number(card.dataset.frameIndex);
+        if(from.length>1)moveFrameGroup(from,to);else moveFrame(from[0],to);
+      });
+      rulerCells.append(card);
       if(frameThumbObserver)frameThumbObserver.observe(thumb);else thumbForFrame(i,thumb);
     });
-    const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
+
+    layers.forEach((layer,trackIndex)=>{
+      const row=document.createElement("div");
+      row.className="timeline-track-row"+(layer.id===selectedLayerId?" active-layer":"");
+      row.dataset.layerId=layer.id;
+      row.dataset.trackIndex=String(trackIndex);
+      row.setAttribute("role","row");
+      const label=document.createElement("div");
+      label.className="timeline-track-label"+(layer.id===selectedLayerId?" active":"");
+      label.setAttribute("role","rowheader");
+      const group=groupForLayer(layer);
+      label.title=group?layer.name+" · "+group.name:layer.name;
+      if(!layer.visible||(group&&!isGroupVisible(group)))row.classList.add("hidden-layer");
+
+      const eye=document.createElement("button");
+      eye.type="button";
+      eye.className="timeline-track-control";
+      eye.innerHTML=layer.visible?ICO_EYE_ON:ICO_EYE_OFF;
+      eye.title=layer.visible?"Hide layer":"Show layer";
+      eye.setAttribute("aria-label",layer.visible?"Hide "+layer.name:"Show "+layer.name);
+      eye.setAttribute("aria-pressed",String(layer.visible));
+      eye.onclick=event=>{
+        event.stopPropagation();
+        snapshot();
+        const nextVisible=!layer.visible;
+        for(const frame of project.frames){const target=frame.layers.find(item=>item.id===layer.id);if(target)target.visible=nextVisible;}
+        markDirty(true);
+        renderAll();
+        focusTimelineTrackControl(layer.id,".timeline-track-control",0);
+      };
+
+      const lock=document.createElement("button");
+      lock.type="button";
+      lock.className="timeline-track-control";
+      lock.innerHTML=layer.locked?ICO_LOCK:ICO_UNLOCK;
+      lock.title=layer.locked?"Unlock layer":"Lock layer";
+      lock.setAttribute("aria-label",layer.locked?"Unlock "+layer.name:"Lock "+layer.name);
+      lock.setAttribute("aria-pressed",String(layer.locked));
+      lock.onclick=event=>{
+        event.stopPropagation();
+        snapshot();
+        const nextLocked=!layer.locked;
+        for(const frame of project.frames){const target=frame.layers.find(item=>item.id===layer.id);if(target)target.locked=nextLocked;}
+        markDirty();
+        renderAll();
+        focusTimelineTrackControl(layer.id,".timeline-track-control",1);
+      };
+
+      const name=document.createElement("button");
+      name.type="button";
+      name.className="timeline-track-name";
+      name.textContent=layer.name;
+      name.title="Select layer · rename it in the Inspector";
+      name.onclick=()=>{
+        selectedLayerId=layer.id;
+        setSelection([]);
+        renderAll();
+        focusTimelineTrackControl(layer.id,".timeline-track-name");
+      };
+
+      const order=document.createElement("span");
+      order.className="timeline-track-order-actions";
+      const layerIndex=project.frames[currentFrame].layers.findIndex(item=>item.id===layer.id);
+      const up=document.createElement("button");
+      up.type="button";
+      up.className="timeline-track-order";
+      up.textContent="↑";
+      up.title="Move "+layer.name+" up";
+      up.setAttribute("aria-label",up.title);
+      up.disabled=layerIndex===project.frames[currentFrame].layers.length-1;
+      up.onclick=event=>{event.stopPropagation();moveLayer(layer.id,1);focusTimelineTrackControl(layer.id,".timeline-track-name");};
+      const down=document.createElement("button");
+      down.type="button";
+      down.className="timeline-track-order";
+      down.textContent="↓";
+      down.title="Move "+layer.name+" down";
+      down.setAttribute("aria-label",down.title);
+      down.disabled=layerIndex===0;
+      down.onclick=event=>{event.stopPropagation();moveLayer(layer.id,-1);focusTimelineTrackControl(layer.id,".timeline-track-name");};
+      order.append(up,down);
+      label.append(eye,lock,name,order);
+
+      const cells=document.createElement("div");
+      cells.className="timeline-track-cels"+(layer.id===selectedLayerId?" cel-track":"");
+      cells.setAttribute("role","group");
+      cells.setAttribute("aria-label",layer.name+" cels across frames");
+      cells.style.gridTemplateColumns=columns;
+      project.frames.forEach((frame,index)=>{
+        const cel=frame.layers.find(item=>item.id===layer.id);
+        const count=cel?.strokes?.length||0;
+        const duration=frame.duration||1;
+        const selected=selectedFrameIndices.has(index);
+        const current=index===currentFrame;
+        const cell=document.createElement("button");
+        cell.type="button";
+        cell.className="timeline-cel"+(count?" has-art":" empty")+(current?" current active":"")+(selected?" multi-selected":"");
+        cell.dataset.frameIndex=String(index);
+        cell.dataset.layerId=layer.id;
+        cell.setAttribute("role","gridcell");
+        cell.setAttribute("aria-current",String(current));
+        cell.setAttribute("aria-pressed",String(selected));
+        cell.tabIndex=current&&layer.id===selectedLayerId?0:-1;
+        cell.textContent=count?"● "+count:"—";
+        const labelBase=layer.name+", frame "+(index+1)+", "+duration+"-frame exposure, "+(count?count+" strokes":"empty cel");
+        cell.dataset.labelBase=labelBase;
+        const labelText=labelBase+(current?", current frame":"")+(selected?", selected":"");
+        cell.setAttribute("aria-label",labelText);
+        cell.title=labelText;
+        cell.onclick=event=>{
+          selectedLayerId=layer.id;
+          selectFrameCard(index,event);
+          focusTimelineCell(layer.id,currentFrame);
+        };
+        cells.append(cell);
+      });
+      row.append(label,cells);
+      strip.append(row);
+    });
+
+    strip.scrollLeft=previousScrollLeft;
+    strip.scrollTop=previousScrollTop;
+    const totalFrames=project.frames.reduce((total,frame)=>total+(frame.duration||1),0);
     const frameWord=project.frames.length===1?"frame":"frames";
     const selectedCount=selectedFrameIndices.size;
-    $("timelineSummary").textContent=`${project.frames.length} ${frameWord} · ${(totalFrames/project.fps).toFixed(2)}s${selectedCount>1?` · ${selectedCount} selected`:""}`;
-    $("frameSelectionHint").textContent=selectedCount>1?`${selectedCount} frames selected · holds & buttons apply to selection`:"Click · Shift range · Ctrl/⌘ toggle";
+    $("timelineSummary").textContent=project.frames.length+" "+frameWord+" · "+(totalFrames/project.fps).toFixed(2)+"s"+(selectedCount>1?" · "+selectedCount+" selected":"");
+    $("frameSelectionHint").textContent=selectedCount>1?selectedCount+" frames selected · holds & buttons apply to selection":"Click · Shift range · Ctrl/⌘ toggle";
     const multi=selectedCount>1,activeLayer=layerNow();
-    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?`Duplicate (${selectedCount})`:"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
-    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?`Clear (${selectedCount})`:"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
-    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?`Delete (${selectedCount})`:"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
+    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?"Duplicate ("+selectedCount+")":"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
+    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?"Clear ("+selectedCount+")":"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
+    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?"Delete ("+selectedCount+")":"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
     updateLoopButtons();
   }
 
@@ -1451,23 +1717,129 @@ import { createStudioModals } from "/src/studio/modals.ts";
   }
   function selectedFramesForBatch(){return normalizeFrameSelection();}
   function refreshFrameSelectionPresentation(previousFrame=currentFrame,refreshAll=false){
-    const cards=$("framesStrip").children;
-    const indices=refreshAll?Array.from({length:cards.length},(_,i)=>i):[...new Set([previousFrame,currentFrame])];
-    for(const index of indices){const card=cards[index];if(!card)continue;const selected=selectedFrameIndices.has(index);card.classList.toggle("selected",index===currentFrame);card.classList.toggle("multi-selected",selected);card.setAttribute("aria-pressed",String(selected));card.draggable=!playing;}
-    const cells=$("layerList").querySelector(".cel-track")?.children;
-    for(const index of [previousFrame,currentFrame]){const cell=cells?.[index];if(cell){cell.classList.toggle("active",index===currentFrame);cell.setAttribute("aria-current",index===currentFrame?"true":"false");}}
-    const total=project.frames.reduce((n,frame)=>n+(frame.duration||1),0),selectedCount=selectedFrameIndices.size;
+    const cards=$("framesStrip").querySelectorAll(".frame-card");
+    const indices=refreshAll?Array.from({length:cards.length},(_,index)=>index):[...new Set([previousFrame,currentFrame])];
+    for(const index of indices){
+      const card=cards[index];
+      if(!card)continue;
+      const selected=selectedFrameIndices.has(index),current=index===currentFrame;
+      card.classList.toggle("selected",current);
+      card.classList.toggle("multi-selected",selected);
+      const button=card.querySelector(".frame-select");
+      if(button){
+        button.setAttribute("aria-pressed",String(selected));
+        button.setAttribute("aria-current",String(current));
+        button.setAttribute("aria-label","Select frame "+(index+1)+(current?", current":"")+(selected?", selected":""));
+        button.tabIndex=current?0:-1;
+      }
+      card.draggable=!playing;
+    }
+    const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
+    for(const row of rows){
+      const active=row.dataset.layerId===selectedLayerId;
+      row.classList.toggle("active-layer",active);
+      row.querySelector(".timeline-track-label")?.classList.toggle("active",active);
+      const cells=row.querySelectorAll(".timeline-cel");
+      for(const index of [previousFrame,currentFrame]){
+        const cell=cells[index];
+        if(!cell)continue;
+        const selected=selectedFrameIndices.has(index),current=index===currentFrame;
+        cell.classList.toggle("current",current);
+        cell.classList.toggle("active",current);
+        cell.classList.toggle("multi-selected",selected);
+        cell.setAttribute("aria-current",String(current));
+        cell.setAttribute("aria-pressed",String(selected));
+        cell.setAttribute("aria-label",(cell.dataset.labelBase||"Cel")+(current?", current frame":"")+(selected?", selected":""));
+        cell.title=cell.getAttribute("aria-label");
+        cell.tabIndex=current&&active?0:-1;
+      }
+    }
+    const total=project.frames.reduce((sum,frame)=>sum+(frame.duration||1),0),selectedCount=selectedFrameIndices.size;
     $("timelineSummary").textContent=project.frames.length+" frame"+(project.frames.length===1?"":"s")+" · "+(total/project.fps).toFixed(2)+"s"+(selectedCount>1?" · "+selectedCount+" selected":"");
     $("frameSelectionHint").textContent=selectedCount>1?selectedCount+" frames selected · holds & buttons apply to selection":"Click · Shift range · Ctrl/⌘ toggle";
-    const multi=selectedCount>1,activeLayer=layerNow();
-    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?`Duplicate (${selectedCount})`:"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
-    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?`Clear (${selectedCount})`:"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
-    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?`Delete (${selectedCount})`:"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
+    if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=selectedCount>1?"Duplicate ("+selectedCount+")":"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
+    if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=selectedCount>1?"Delete ("+selectedCount+")":"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
+    const activeLayer=layerNow();
+    if($("clearFrameBtn")){$("clearFrameBtn").textContent=selectedCount>1?"Clear ("+selectedCount+")":"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
+    if(playing)scrollTimelineFrameIntoView(currentFrame);
+  }
+
+  function scrollTimelineFrameIntoView(index){
+    const card=$("framesStrip").querySelectorAll(".frame-card")[index];
+    card?.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
+  function focusTimelineFrameCard(index){
+    const button=$("framesStrip").querySelectorAll(".frame-select")[index];
+    button?.focus({preventScroll:true});
+  }
+  function focusTimelineCell(layerId,index){
+    const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
+    for(const row of rows){
+      if(row.dataset.layerId!==layerId)continue;
+      const cell=[...row.querySelectorAll(".timeline-cel")].find(item=>Number(item.dataset.frameIndex)===index);
+      if(cell){cell.scrollIntoView({block:"nearest",inline:"nearest"});cell.focus({preventScroll:true});}
+      return;
+    }
+  }
+  function focusTimelineTrackControl(layerId,selector,index=0){
+    const rows=$("framesStrip").querySelectorAll(".timeline-track-row");
+    for(const row of rows){
+      if(row.dataset.layerId!==layerId)continue;
+      row.querySelectorAll(selector)[index]?.focus({preventScroll:true});
+      return;
+    }
+  }
+  function handleTimelineGridKeydown(event){
+    const cell=event.target?.closest?.(".timeline-cel");
+    if(cell){
+      const row=cell.closest(".timeline-track-row");
+      const rows=[...$("framesStrip").querySelectorAll(".timeline-track-row")];
+      const rowIndex=rows.indexOf(row);
+      let nextFrame=Number(cell.dataset.frameIndex);
+      if(event.key==="ArrowLeft")nextFrame=Math.max(0,nextFrame-1);
+      else if(event.key==="ArrowRight")nextFrame=Math.min(project.frames.length-1,nextFrame+1);
+      else if(event.key==="Home")nextFrame=0;
+      else if(event.key==="End")nextFrame=project.frames.length-1;
+      else if(event.key==="ArrowUp"||event.key==="ArrowDown"){
+        const nextRow=rows[rowIndex+(event.key==="ArrowUp"?-1:1)];
+        if(!nextRow)return;
+        event.preventDefault();event.stopPropagation();
+        selectedLayerId=nextRow.dataset.layerId;
+        setSelection([]);
+        renderAll();
+        focusTimelineCell(selectedLayerId,currentFrame);
+        return;
+      }else return;
+      event.preventDefault();event.stopPropagation();
+      selectedLayerId=row.dataset.layerId;
+      selectFrameCard(nextFrame,event);
+      focusTimelineCell(selectedLayerId,currentFrame);
+      return;
+    }
+    const selectButton=event.target?.closest?.(".frame-select");
+    if(!selectButton||event.target!==selectButton)return;
+    const card=selectButton.closest(".frame-card");
+    if(!card)return;
+    let nextFrame=Number(card.dataset.frameIndex);
+    if(event.key==="ArrowLeft")nextFrame=Math.max(0,nextFrame-1);
+    else if(event.key==="ArrowRight")nextFrame=Math.min(project.frames.length-1,nextFrame+1);
+    else if(event.key==="Home")nextFrame=0;
+    else if(event.key==="End")nextFrame=project.frames.length-1;
+    else return;
+    event.preventDefault();event.stopPropagation();
+    selectFrameCard(nextFrame,event);
+    scrollTimelineFrameIntoView(currentFrame);
+    focusTimelineFrameCard(currentFrame);
   }
   function selectFrame(index){
     if(playing)stopPlayback();
-    const requested=Number.isInteger(index)?index:currentFrame;currentFrame=Math.max(0,Math.min(project.frames.length-1,requested));selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;
-    setSelection([]);renderAll();$("framesStrip").children[currentFrame]?.scrollIntoView({block:"nearest",inline:"nearest"});
+    const requested=Number.isInteger(index)?index:currentFrame;
+    currentFrame=Math.max(0,Math.min(project.frames.length-1,requested));
+    selectedFrameIndices=new Set([currentFrame]);
+    lastSelectedFrame=currentFrame;
+    setSelection([]);
+    renderAll();
+    scrollTimelineFrameIntoView(currentFrame);
   }
   function selectFrameCard(index,event){
     if(playing)stopPlayback();
@@ -1476,17 +1848,30 @@ import { createStudioModals } from "/src/studio/modals.ts";
       const anchor=selectedFrameIndices.has(lastSelectedFrame)?lastSelectedFrame:currentFrame;
       const start=Math.min(anchor,index),end=Math.max(anchor,index);
       if(!event.ctrlKey&&!event.metaKey)selectedFrameIndices.clear();
-      for(let i=start;i<=end;i++)selectedFrameIndices.add(i);
+      for(let frameIndex=start;frameIndex<=end;frameIndex++)selectedFrameIndices.add(frameIndex);
       currentFrame=index;
     }else if(event.ctrlKey||event.metaKey){
       if(selectedFrameIndices.has(index)){
-        if(selectedFrameIndices.size>1){selectedFrameIndices.delete(index);if(currentFrame===index)currentFrame=[...selectedFrameIndices].sort((a,b)=>Math.abs(a-index)-Math.abs(b-index)||a-b)[0];}
-      }else{selectedFrameIndices.add(index);currentFrame=index;}
+        if(selectedFrameIndices.size>1){
+          selectedFrameIndices.delete(index);
+          if(currentFrame===index)currentFrame=[...selectedFrameIndices].sort((a,b)=>Math.abs(a-index)-Math.abs(b-index)||a-b)[0];
+        }
+      }else{
+        selectedFrameIndices.add(index);
+        currentFrame=index;
+      }
       lastSelectedFrame=currentFrame;
-    }else{selectedFrameIndices=new Set([index]);currentFrame=index;lastSelectedFrame=index;}
-    normalizeFrameSelection();setSelection([]);renderAll();
-    $("framesStrip").children[currentFrame]?.scrollIntoView({block:"nearest",inline:"nearest"});
+    }else{
+      selectedFrameIndices=new Set([index]);
+      currentFrame=index;
+      lastSelectedFrame=index;
+    }
+    normalizeFrameSelection();
+    setSelection([]);
+    renderAll();
+    scrollTimelineFrameIntoView(currentFrame);
   }
+
   function moveFrameGroup(indices,to){
     if(playing)stopPlayback();
     const ordered=[...new Set(indices)].filter(i=>i>=0&&i<project.frames.length).sort((a,b)=>a-b);
@@ -1601,18 +1986,6 @@ import { createStudioModals } from "/src/studio/modals.ts";
       row.onclick=()=>{selectedLayerId=layer.id;setSelection([]);renderLayers();renderStage();};list.append(row);
     });
     const selected=layerNow();
-    if(selected){
-      const track=document.createElement("div");track.className="active-layer-track";
-      const trackLabel=document.createElement("div");trackLabel.className="active-layer-track-label";trackLabel.textContent=`${selected.name} · frame cels`;
-      const cells=document.createElement("div");cells.className="cel-track";cells.setAttribute("role","group");cells.setAttribute("aria-label",`${selected.name} frame cels`);
-      project.frames.forEach((frame,index)=>{
-        const cel=frame.layers.find(layer=>layer.id===selected.id);const count=cel?.strokes?.length||0;
-        const cell=document.createElement("button");cell.type="button";cell.className="cel-cell"+(count?" has-art":"")+(index===currentFrame?" active":"");cell.textContent=count?"●":"·";
-        cell.title=`Frame ${index+1} · ${count} stroke${count===1?"":"s"}${index===currentFrame?" · current":""}`;cell.setAttribute("aria-label",cell.title);cell.setAttribute("aria-current",index===currentFrame?"true":"false");
-        cell.onclick=()=>selectFrame(index);cells.append(cell);
-      });
-      track.append(trackLabel,cells);list.append(track);
-    }
     $("layerOpacity").value=Math.round((selected?.opacity??1)*100);$("opacityOutput").textContent=$("layerOpacity").value+"%";
     const blurPx=selected?.fx?.blurPx||0,bright=selected?.fx?.brightness??100;
     if($("layerBlur")){$("layerBlur").value=String(blurPx);$("layerBlurOutput").textContent=blurPx+" px";}
@@ -1712,7 +2085,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
   function activeTrack(){
     if(!project?.audioTracks||!project.audioTracks.length){
       if(project?.audio){
-        const tr={id:"track-1",name:project.audio.name||"Track 1",durationSec:project.audio.durationSec||0,sampleRate:project.audio.sampleRate||44100,peaks:project.audio.peaks||[],visemes:project.audio.visemes||[],volume:1,muted:Boolean(audioMuted),offsetFrames:project.audio.offsetFrames||0,trimStartSec:project.audio.trimStartSec||0,trimEndSec:project.audio.trimEndSec||project.audio.durationSec||0};
+        const tr={id:"track-1",name:project.audio.name||"Track 1",durationSec:project.audio.durationSec||0,sampleRate:project.audio.sampleRate||44100,peaks:project.audio.peaks||[],visemes:project.audio.visemes||[],volume:1,muted:Boolean(audioMuted),offsetFrames:project.audio.offsetFrames||0,trimStartSec:project.audio.trimStartSec||0,trimEndSec:project.audio.trimEndSec||project.audio.durationSec||0,assetId:project.audio.assetId};
         project.audioTracks=[tr];
         activeTrackId=tr.id;
         return tr;
@@ -1720,6 +2093,44 @@ import { createStudioModals } from "/src/studio/modals.ts";
       return null;
     }
     return project.audioTracks.find(t=>t.id===activeTrackId)||project.audioTracks[0]||null;
+  }
+  function syncLoadedAudioBuffer(){
+    const track=activeTrack();
+    loadedAudioBuffer=track?.assetId?audioBuffers.get(track.assetId)||null:null;
+  }
+  function decodedAudioMemoryBytes(buffer){
+    const bytes=Number(buffer?.length)*Number(buffer?.numberOfChannels)*Float32Array.BYTES_PER_ELEMENT;
+    return Number.isFinite(bytes)&&bytes>=0?bytes:Number.POSITIVE_INFINITY;
+  }
+  function cachedAudioMemoryBytes(excludingTrackId=null){
+    const tracks=project?.audioTracks||[];
+    const excludedAssetIds=new Set();
+    if(excludingTrackId){
+      const target=tracks.find(track=>track.id===excludingTrackId);
+      if(target?.assetId&&!tracks.some(track=>track.id!==excludingTrackId&&track.assetId===target.assetId)){
+        excludedAssetIds.add(target.assetId);
+      }
+    }
+    let total=0;
+    for(const [assetId,buffer] of audioBuffers){
+      if(!excludedAssetIds.has(assetId))total+=decodedAudioMemoryBytes(buffer);
+    }
+    return total;
+  }
+  function assertProjectAudioMemoryBudget(decoded,targetTrackId=null){
+    const requestedBytes=decodedAudioMemoryBytes(decoded);
+    if(!Number.isFinite(requestedBytes)||requestedBytes<=0){
+      throw new Error("The browser returned invalid decoded audio dimensions.");
+    }
+    const projectedBytes=cachedAudioMemoryBytes(targetTrackId)+requestedBytes;
+    if(projectedBytes>MAX_PROJECT_DECODED_AUDIO_BYTES){
+      const limitMiB=Math.round(MAX_PROJECT_DECODED_AUDIO_BYTES/(1024*1024));
+      throw new Error(`This project would exceed its ${limitMiB} MiB decoded-audio memory limit. Remove or replace another track, or use a shorter/lower-channel audio file.`);
+    }
+  }
+  function pruneAudioBuffersToCurrentProject(){
+    const wanted=new Set((project?.audioTracks||[]).map(track=>track.assetId).filter(Boolean));
+    for(const assetId of audioBuffers.keys())if(!wanted.has(assetId))audioBuffers.delete(assetId);
   }
   function syncLegacyAudio(){
     const tr=activeTrack();
@@ -1730,6 +2141,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
         sampleRate:tr.sampleRate,
         peaks:tr.peaks,
         visemes:tr.visemes,
+        assetId:tr.assetId,
         offsetFrames:tr.offsetFrames,
         trimStartSec:tr.trimStartSec,
         trimEndSec:tr.trimEndSec
@@ -1753,9 +2165,16 @@ import { createStudioModals } from "/src/studio/modals.ts";
         const tab=document.createElement("button");
         tab.type="button";
         tab.className="audio-track-tab"+(t.id===(curTrack?.id)?" active":"")+(t.muted?" muted-tab":"");
-        tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}`;
-        tab.title=`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
-        tab.onclick=()=>{activeTrackId=t.id;drawAudioWaveform();};
+        const mediaMissing=(t.durationSec||0)>0&&(!t.assetId||missingAudioTrackIds.has(t.id));
+        const memoryLimited=(t.durationSec||0)>0&&memoryLimitedAudioTrackIds.has(t.id);
+        tab.textContent=`${idx+1}. ${t.name||`Track ${idx+1}`}${mediaMissing?" ⚠":memoryLimited?" ◌":""}`;
+        tab.title=mediaMissing?`${t.name}: audio media is missing or could not be verified. Select this track and use Import to relink it.`:memoryLimited?`${t.name}: the audio file is saved, but it is not decoded because the project memory budget is full. Click to prioritize this track; another track may then be deferred.`:`Switch to ${t.name} (Vol: ${Math.round((t.volume??1)*100)}%${t.muted?" · Muted":""})`;
+        tab.setAttribute("aria-label",tab.title);
+        tab.onclick=()=>{
+          activeTrackId=t.id;
+          if(memoryLimitedAudioTrackIds.has(t.id))void restoreAudioAssetsForProject(project,t.id);
+          else{syncLoadedAudioBuffer();drawAudioWaveform();}
+        };
         tabsBox.append(tab);
       });
       if(tracks.length<4){
@@ -1790,7 +2209,11 @@ import { createStudioModals } from "/src/studio/modals.ts";
       }
     }
 
-    if($("audioStatus"))$("audioStatus").textContent=audio&&audio.durationSec>0?`${audio.name} · ${audio.durationSec.toFixed(1)}s`:"No audio loaded on this track.";
+    const activeMediaMissing=Boolean(curTrack&&curTrack.durationSec>0&&(!curTrack.assetId||missingAudioTrackIds.has(curTrack.id)));
+    const activeMemoryLimited=Boolean(curTrack&&memoryLimitedAudioTrackIds.has(curTrack.id));
+    if($("audioStatus"))$("audioStatus").textContent=audio&&audio.durationSec>0
+      ?`${audio.name} · ${audio.durationSec.toFixed(1)}s${activeMediaMissing?" · Media missing — select this track and Import to relink":""}${activeMemoryLimited?" · Not loaded: project audio memory limit — click this track tab to prioritize it":""}`
+      :"No audio loaded on this track.";
     if($("audioOffsetInput")&&document.activeElement!==$("audioOffsetInput"))$("audioOffsetInput").value=String(clip?clip.offsetFrames:0);
     if($("audioTrimStartInput")&&clip&&clip.durationSec>0&&document.activeElement!==$("audioTrimStartInput"))$("audioTrimStartInput").value=String(Math.round((clip.trimStartSec/clip.durationSec)*100));
     if($("audioTrimEndInput")&&clip&&clip.durationSec>0&&document.activeElement!==$("audioTrimEndInput"))$("audioTrimEndInput").value=String(Math.round((clip.trimEndSec/clip.durationSec)*100));
@@ -2928,9 +3351,24 @@ import { createStudioModals } from "/src/studio/modals.ts";
     drawAudioWaveform();
     requestAnimationFrame(()=>{if(autoFitZoom)fitZoomToWindow();});
   }
-  function setLoadedAudio(decoded,name){
-    let tr=activeTrack();
+  function assertAudioImportTarget(projectId,trackId,generation,importGeneration=null){
+    if(generation!==audioOperationGeneration||(importGeneration!==null&&importGeneration!==audioImportGeneration)||!project||project.project_id!==projectId){
+      throw new Error("The active project changed while audio was being prepared. The file was not added.");
+    }
+    const tracks=project.audioTracks||[];
+    if(trackId){
+      if(!tracks.some(track=>track.id===trackId)){
+        throw new Error("The destination audio track no longer exists. Select it and import again.");
+      }
+    }else if(tracks.length){
+      throw new Error("An audio track was added while the file was being prepared. Select the intended track and import again.");
+    }
+  }
+  function setLoadedAudio(decoded,name,asset,targetTrackId=null){
+    let tr=targetTrackId?(project.audioTracks||[]).find(track=>track.id===targetTrackId):null;
+    if(targetTrackId&&!tr)throw new Error("The destination audio track no longer exists. Select it and import again.");
     if(!tr){
+      if((project.audioTracks||[]).length)throw new Error("The audio track list changed while the file was being prepared. Select the destination track and import again.");
       if(!project.audioTracks)project.audioTracks=[];
       tr={id:"track-1",name,durationSec:decoded.duration,sampleRate:decoded.sampleRate,peaks:[],visemes:[],volume:1,muted:false,offsetFrames:0,trimStartSec:0,trimEndSec:decoded.duration};
       project.audioTracks.push(tr);
@@ -2939,37 +3377,45 @@ import { createStudioModals } from "/src/studio/modals.ts";
       tr.name=name;tr.durationSec=decoded.duration;tr.sampleRate=decoded.sampleRate;
       tr.trimStartSec=0;tr.trimEndSec=decoded.duration;tr.offsetFrames=0;
     }
+    tr.assetId=asset.assetId;
     const ch=decoded.getChannelData(0);
     tr.peaks=extractWaveformPeaks(ch,96);
     tr.visemes=detectVisemesFromSamples(ch,decoded.sampleRate,project.fps,project.frames.length);
-    audioBuffers.set(tr.id,decoded);
-    loadedAudioBuffer=decoded;
+    pruneAudioBuffersToCurrentProject();
+    audioBuffers.set(asset.assetId,decoded);
+    missingAudioTrackIds.delete(tr.id);
+    memoryLimitedAudioTrackIds.delete(tr.id);
+    syncLoadedAudioBuffer();
     syncLegacyAudio();
     if(!audioStripOpen)toggleAudioStrip(true);
     markDirty(false,false);renderSceneInspectorControls();
   }
   function playAudioGrainAtFrame(frameIndex){
     if(audioMuted)return;
-    const tracks=project?.audioTracks||[];
-    if(!tracks.length&&!project?.audio)return;
+    const tracks=project?.audioTracks?.length?project.audioTracks:(project?.audio?[project.audio]:[]);
+    if(!tracks.length)return;
     const now=performance.now();if(now-lastAudioGrainAt<75)return;
     lastAudioGrainAt=now;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
       if(audioCtx.state==="suspended")audioCtx.resume();
-      const masterVol=(Number($("audioVolume")?.value??85))/100;
+      const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+      if(masterVol<=0)return;
       for(const t of tracks){
         if(t.muted)continue;
-        const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+        const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
         if(!buf)continue;
         const sampleTime=audioSampleTimeForFrame(frameIndex,project.frames,project.fps,t);
         if(sampleTime===null)continue;
+        const clip=clampAudioClip(t);
+        const durationSec=Math.min(0.095,clip.trimEndSec-sampleTime,buf.duration-sampleTime);
+        if(durationSec<=0.005)continue;
         const gain=audioCtx.createGain();
-        gain.gain.value=(t.volume??1)*masterVol;
+        gain.gain.value=Math.max(0,Math.min(1,Number(t.volume??1)))*masterVol;
         const src=audioCtx.createBufferSource();
         src.buffer=buf;
         src.connect(gain);gain.connect(audioCtx.destination);
-        src.start(0,sampleTime,Math.min(0.095,Math.max(0.02,buf.duration-sampleTime)));
+        src.start(0,sampleTime,durationSec);
       }
     }catch(_){}
   }
@@ -2979,14 +3425,32 @@ import { createStudioModals } from "/src/studio/modals.ts";
   if($("stripImportAudioBtn"))$("stripImportAudioBtn").onclick=()=>$("audioFileInput").click();
   if($("audioFileInput"))$("audioFileInput").onchange=async e=>{
     const file=e.target.files?.[0];if(!file)return;
+    const targetProjectId=project.project_id;
+    const targetTrackId=activeTrack()?.id||null;
+    const operationGeneration=audioOperationGeneration;
+    const importGeneration=++audioImportGeneration;
+    let savedAssetId=null;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-      const buf=await file.arrayBuffer();
-      const decoded=await audioCtx.decodeAudioData(buf);
+      if(file.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Audio files are limited to 64 MiB per track.");
+      if(!file.type.startsWith("audio/")&&!/\.(aac|aif|aiff|flac|m4a|mp3|ogg|opus|wav|webm)$/i.test(file.name))throw new Error("Please choose a supported audio file.");
+      const decoded=await audioCtx.decodeAudioData(await file.arrayBuffer());
+      if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded audio exceeds the 96 MiB memory limit for one track.");
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
+      assertProjectAudioMemoryBudget(decoded,targetTrackId);
+      const asset=await createAudioAsset(file,file.name,makeId("audio"));
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
+      await saveAudioAsset(asset);
+      savedAssetId=asset.assetId;
+      assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration,importGeneration);
       snapshot();
-      setLoadedAudio(decoded,file.name);
-      toast(`Loaded audio "${file.name}"`);
-    }catch(err){toast("Could not decode audio file: "+(err?.message||"unsupported format"));}
+      setLoadedAudio(decoded,file.name,asset,targetTrackId);
+      savedAssetId=null;
+      toast(`Loaded and stored audio "${file.name}"`);
+    }catch(err){
+      if(savedAssetId){try{await deleteAudioAsset(savedAssetId);}catch(_){}}
+      toast("Could not import audio file: "+(err?.message||"unsupported format"));
+    }
     e.target.value="";
   };
   if($("recordAudioBtn"))$("recordAudioBtn").onclick=async()=>{
@@ -2994,37 +3458,83 @@ import { createStudioModals } from "/src/studio/modals.ts";
       try{audioRecorder.stop();}catch(_){}
       return;
     }
+    if(audioMicRequestPending){
+      toast("Microphone permission is already being requested");
+      return;
+    }
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){
       toast("Microphone recording is unavailable in this browser");return;
     }
+    const targetProjectId=project.project_id;
+    const targetTrackId=activeTrack()?.id||null;
+    const operationGeneration=audioOperationGeneration;
+    let acquiredMicStream=null;
+    audioMicRequestPending=true;
+    $("recordAudioBtn").disabled=true;
+    $("recordAudioBtn").textContent="Requesting…";
     try{
       const micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+      acquiredMicStream=micStream;
+      try{assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);}
+      catch(err){micStream.getTracks().forEach(track=>track.stop());acquiredMicStream=null;throw err;}
+      audioMicRequestPending=false;
+      $("recordAudioBtn").disabled=false;
       const recChunks=[];
       const rec=new MediaRecorder(micStream);
-      audioRecorder=rec;audioRecording=true;
+      audioRecorder=rec;audioRecorderStream=micStream;audioRecording=true;
       $("recordAudioBtn").textContent="■ Stop";
       $("recordAudioBtn").classList.add("rec-active");
       rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)recChunks.push(ev.data);};
       rec.onstop=async()=>{
         micStream.getTracks().forEach(t=>t.stop());
-        audioRecording=false;audioRecorder=null;
-        if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
+        if(audioRecorder===rec){
+          audioRecording=false;audioRecorder=null;
+          if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
+        }
+        if(audioRecorderStream===micStream)audioRecorderStream=null;
+        let savedAssetId=null;
         try{
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
           const blob=new Blob(recChunks,{type:rec.mimeType||"audio/webm"});
           if(!blob.size)return;
           if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+          if(blob.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Recording exceeds the 64 MiB per-track limit.");
           const decoded=await audioCtx.decodeAudioData(await blob.arrayBuffer());
+          if(decoded.length*decoded.numberOfChannels*4>MAX_DECODED_AUDIO_BYTES)throw new Error("Decoded recording exceeds the 96 MiB memory limit for one track.");
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
+          assertProjectAudioMemoryBudget(decoded,targetTrackId);
+          const name=`mic-take-${project.frames.length}f.webm`;
+          const asset=await createAudioAsset(blob,name,makeId("audio"));
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
+          await saveAudioAsset(asset);
+          savedAssetId=asset.assetId;
+          assertAudioImportTarget(targetProjectId,targetTrackId,operationGeneration);
           snapshot();
-          setLoadedAudio(decoded,`mic-take-${project.frames.length}f.webm`);
-          toast(`Recorded ${decoded.duration.toFixed(1)}s audio`);
-        }catch(err){toast("Could not process mic recording: "+(err?.message||"error"));}
+          setLoadedAudio(decoded,name,asset,targetTrackId);
+          savedAssetId=null;
+          toast(`Recorded and stored ${decoded.duration.toFixed(1)}s audio`);
+        }catch(err){
+          if(savedAssetId){try{await deleteAudioAsset(savedAssetId);}catch(_){}}
+          if(operationGeneration===audioOperationGeneration)toast("Could not process mic recording: "+(err?.message||"error"));
+        }
       };
       rec.start();
       toast("Recording mic… click Stop when done");
     }catch(err){
-      audioRecording=false;audioRecorder=null;
-      if($("recordAudioBtn")){$("recordAudioBtn").textContent="● Mic";$("recordAudioBtn").classList.remove("rec-active");}
-      toast("Microphone permission denied or unavailable");
+      // Release the physical microphone even when MediaRecorder construction
+      // or start fails after permission has already been granted.
+      if(acquiredMicStream)acquiredMicStream.getTracks().forEach(track=>track.stop());
+      // A late permission response from a project that has already been
+      // replaced must not reset the controls for a newer recording session.
+      if(operationGeneration!==audioOperationGeneration)return;
+      audioMicRequestPending=false;
+      audioRecording=false;audioRecorder=null;audioRecorderStream=null;
+      if($("recordAudioBtn")){
+        $("recordAudioBtn").disabled=false;
+        $("recordAudioBtn").textContent="● Mic";
+        $("recordAudioBtn").classList.remove("rec-active");
+      }
+      toast("Microphone permission denied or unavailable: "+(err?.message||"error"));
     }
   };
   if($("audioVolume"))$("audioVolume").oninput=()=>{$("audioVolOut").textContent=$("audioVolume").value+"%";};
@@ -3069,14 +3579,17 @@ import { createStudioModals } from "/src/studio/modals.ts";
   if($("stripRemoveAudioBtn"))$("stripRemoveAudioBtn").onclick=()=>{
     const tr=activeTrack();if(!tr)return;
     stopPlaybackAudio();snapshot();
-    audioBuffers.delete(tr.id);
+    missingAudioTrackIds.delete(tr.id);
+    memoryLimitedAudioTrackIds.delete(tr.id);
     if(project.audioTracks){
       project.audioTracks=project.audioTracks.filter(x=>x.id!==tr.id);
       activeTrackId=project.audioTracks[0]?.id||null;
     }
     syncLegacyAudio();
-    if(!project.audioTracks?.length)loadedAudioBuffer=null;
+    pruneAudioBuffersToCurrentProject();
+    syncLoadedAudioBuffer();
     markDirty(false,false);renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
+    if(memoryLimitedAudioTrackIds.size)void restoreAudioAssetsForProject(project,activeTrackId);
   };
   if($("timelineWaveformCanvas")){
     const wc=$("timelineWaveformCanvas");
@@ -3141,35 +3654,38 @@ import { createStudioModals } from "/src/studio/modals.ts";
   $("layerOpacity").onpointerdown=()=>{if(!opacitySnapshotTaken){snapshot();opacitySnapshotTaken=true;}};
   $("layerOpacity").oninput=()=>{if(!opacitySnapshotTaken){snapshot();opacitySnapshotTaken=true;}$("opacityOutput").textContent=$("layerOpacity").value+"%";const selected=layerNow(),val=Number($("layerOpacity").value)/100;if(selected){for(const f of project.frames){const l=f.layers.find(x=>x.id===selected.id);if(l)l.opacity=val;}renderStage();}};
   $("layerOpacity").onchange=()=>{opacitySnapshotTaken=false;markDirty(true);renderLayers();renderFramesStrip();};
-  function startPlaybackAudio(){
-    if(audioMuted)return;
+  function timelineTimeAtFrame(frameIndex){
+    const end=Math.max(0,Math.min(project.frames.length,Math.floor(frameIndex)));
+    const elapsedFrames=project.frames.slice(0,end).reduce((total,frame)=>total+(frame.duration||1),0);
+    return elapsedFrames/Math.max(1,project.fps||12);
+  }
+  function startPlaybackAudio(rangeStartSec=timelineTimeAtFrame(currentFrame),rangeEndSec=timelineTimeAtFrame(project.frames.length)){
     stopPlaybackAudio();
-    const tracks=project?.audioTracks||[];
-    if(!tracks.length&&!project?.audio)return;
+    if(audioMuted)return;
+    const tracks=project?.audioTracks?.length?project.audioTracks:(project?.audio?[project.audio]:[]);
+    if(!tracks.length)return;
     try{
       if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
       if(audioCtx.state==="suspended")audioCtx.resume();
-      const masterVol=(Number($("audioVolume")?.value??85))/100;
-      const elapsedFrames=project.frames.slice(0,currentFrame).reduce((n,f)=>n+(f.duration||1),0);
-
-      for(const t of tracks){
-        if(t.muted)continue;
-        const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+      const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+      if(masterVol<=0)return;
+      const playableTracks=tracks
+        .filter(track=>track.assetId&&audioBuffers.has(track.assetId))
+        .map((track,index)=>({...track,id:String(track.id||("legacy-audio-"+index))}));
+      const byId=new Map(playableTracks.map(track=>[track.id,track]));
+      const schedule=buildAudioPlaybackSchedule(playableTracks,project.fps,rangeStartSec,rangeEndSec);
+      const audioStartTime=audioCtx.currentTime;
+      for(const entry of schedule){
+        const track=byId.get(entry.trackId);
+        const buf=track?.assetId?audioBuffers.get(track.assetId)||null:null;
         if(!buf)continue;
         const gain=audioCtx.createGain();
-        gain.gain.value=(t.volume??1)*masterVol;
+        gain.gain.value=entry.volume*masterVol;
         const src=audioCtx.createBufferSource();
         src.buffer=buf;
         src.connect(gain);gain.connect(audioCtx.destination);
-        const clip=clampAudioClip(t);
-        const timelineSec=(elapsedFrames-clip.offsetFrames)/project.fps;
-        const when=timelineSec<0?audioCtx.currentTime+Math.abs(timelineSec):audioCtx.currentTime;
-        const offsetSec=Math.max(clip.trimStartSec,clip.trimStartSec+Math.max(0,timelineSec));
-        const remaining=clip.trimEndSec-offsetSec;
-        if(remaining>0.02){
-          src.start(when,offsetSec,remaining);
-          activeAudioSources.push(src);
-        }
+        src.start(audioStartTime+entry.timelineStartSec,entry.bufferStartSec,entry.durationSec);
+        activeAudioSources.push(src);
       }
     }catch(_){}
   }
@@ -3185,17 +3701,23 @@ import { createStudioModals } from "/src/studio/modals.ts";
     const {start,end}=clampLoopRange(loopStart,loopEnd,project.frames.length);
     if(currentFrame<start||currentFrame>end)currentFrame=start;
     selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;playing=true;onion=false;$("onionBtn").innerHTML=ICO_ONION+"Onion: off";$("onionBtn").classList.remove("toggle-on");
-    startPlaybackAudio();
+    const playbackEndSec=timelineTimeAtFrame(end+1);
+    startPlaybackAudio(timelineTimeAtFrame(currentFrame),playbackEndSec);
     let last=performance.now(),accum=0;refreshFrameSelectionPresentation(currentFrame,true);
-    const tick=now=>{if(!playing)return;accum+=now-last;last=now;let changed=false;const previousFrame=currentFrame;
+    const tick=now=>{if(!playing)return;accum+=now-last;last=now;let changed=false,looped=false;const previousFrame=currentFrame;
       const r=clampLoopRange(loopStart,loopEnd,project.frames.length);
       while(accum>=1000/project.fps*(project.frames[currentFrame].duration||1)){
         accum-=1000/project.fps*(project.frames[currentFrame].duration||1);
         if(!loopPlayback&&currentFrame>=r.end){stopPlayback();return;}
-        currentFrame=currentFrame>=r.end?r.start:currentFrame+1;
+        if(currentFrame>=r.end){currentFrame=r.start;looped=true;}
+        else currentFrame++;
         changed=true;
       }
-      if(changed){selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);renderStage();renderMeta();drawAudioWaveform();refreshFrameSelectionPresentation(previousFrame);}
+      if(changed){
+        selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);
+        renderStage();renderMeta();drawAudioWaveform();refreshFrameSelectionPresentation(previousFrame);
+        if(looped)startPlaybackAudio(timelineTimeAtFrame(currentFrame),timelineTimeAtFrame(r.end+1));
+      }
       playHandle=requestAnimationFrame(tick);
     };
     $("playBtn").textContent="Ⅱ Pause";if($("mobPlayBtn"))$("mobPlayBtn").textContent="Ⅱ";playHandle=requestAnimationFrame(tick);
@@ -3304,21 +3826,244 @@ import { createStudioModals } from "/src/studio/modals.ts";
   }
   function loadNormalizedProject(rawObj){
     const data=normalizeProject(rawObj);validateProject(data);
-    stopPlayback();stopPlaybackAudio();loadedAudioBuffer=null;setViewAngle(0);
+    stopPlayback();stopPlaybackAudio();resetAudioRuntime();setViewAngle(0);
     clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
     if(data.canvas?.width&&data.canvas?.height&&(data.canvas.width!==W||data.canvas.height!==H))setStageResolution(data.canvas.width,data.canvas.height);
     project=data;currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId=project.frames[0].layers[0].id;selectedReferenceId=null;setSelection([]);
     $("projectName").value=project.name||"Opened project";$("canvasBackground").value=project.canvas.background||"#ffffff";
     undoStack=[];redoStack=[];dirty=false;$("saveStatus").textContent="Project opened";$("saveStatus").classList.remove("unsaved");$("fpsSelect").value=String(project.fps||12);
     persistLocalDraft();renderAll();
+    void restoreAudioAssetsForProject(project);
+  }
+  async function restoreAudioAssetsForProject(targetProject,preferredTrackId=null){
+    const generation=++audioHydrationGeneration;
+    const projectId=targetProject.project_id;
+    const tracks=[...(targetProject.audioTracks||[])];
+    if(preferredTrackId)tracks.sort((a,b)=>Number(b.id===preferredTrackId)-Number(a.id===preferredTrackId));
+    audioBuffers.clear();
+    missingAudioTrackIds.clear();
+    memoryLimitedAudioTrackIds.clear();
+    loadedAudioBuffer=null;
+    activeTrackId=preferredTrackId&&tracks.some(track=>track.id===preferredTrackId)?preferredTrackId:tracks[0]?.id||null;
+    let missingCount=0,memoryLimitedCount=0,loadedDecodedBytes=0;
+    for(const track of tracks){
+      if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+      if(!(track.durationSec>0))continue;
+      if(!track.assetId){
+        missingAudioTrackIds.add(track.id);missingCount++;continue;
+      }
+      if(audioBuffers.has(track.assetId))continue;
+      try{
+        const asset=await getAudioAsset(track.assetId);
+        if(!asset)throw new Error("Stored audio file not found.");
+        if(asset.size!==asset.blob.size||asset.size>MAX_AUDIO_ASSET_BYTES)throw new Error("Stored audio file has an invalid size.");
+        const checksum=await sha256Blob(asset.blob);
+        if(checksum!==asset.sha256)throw new Error("Stored audio file failed its SHA-256 check.");
+        if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+        const decoded=await audioCtx.decodeAudioData(await asset.blob.arrayBuffer());
+        if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+        const decodedBytes=decodedAudioMemoryBytes(decoded);
+        if(!Number.isFinite(decodedBytes)||decodedBytes<=0)throw new Error("Stored audio has invalid decoded sample dimensions.");
+        if(decodedBytes>MAX_DECODED_AUDIO_BYTES||decodedBytes>MAX_PROJECT_DECODED_AUDIO_BYTES-loadedDecodedBytes){
+          memoryLimitedAudioTrackIds.add(track.id);memoryLimitedCount++;continue;
+        }
+        audioBuffers.set(track.assetId,decoded);
+        loadedDecodedBytes+=decodedBytes;
+      }catch(_){
+        if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+        missingAudioTrackIds.add(track.id);missingCount++;
+      }
+    }
+    if(generation!==audioHydrationGeneration||project?.project_id!==projectId)return;
+    const selected=activeTrack();
+    loadedAudioBuffer=selected?.assetId?audioBuffers.get(selected.assetId)||null:null;
+    drawAudioWaveform();
+    const notices=[];
+    if(missingCount)notices.push(`${missingCount} audio track${missingCount===1?"":"s"} need relinking. Select each track and use Import.`);
+    if(memoryLimitedCount)notices.push(`${memoryLimitedCount} track${memoryLimitedCount===1?" was":"s were"} not decoded because the project 128 MiB audio memory limit was reached. Click a deferred track to prioritize it.`);
+    if(notices.length)toast(notices.join(" "));
   }
   function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-  function saveProject(){try{project.name=$("projectName").value.trim()||"Untitled animation";project.updated_at=new Date().toISOString();validateProject(project);const serialized=JSON.stringify(project,null,2);if(new Blob([serialized]).size>MAX_PROJECT_FILE_BYTES)throw new Error("Project exceeds the 32 MiB save limit. Remove unused artwork or references before saving.");const blob=new Blob([serialized],{type:"application/json"});downloadBlob(blob,fileSafeName(project.name)+".animeforge.json");dirty=false;const recovered=persistLocalDraft();if(recovered){$("saveStatus").textContent="Project downloaded · local backup saved";$("saveStatus").classList.remove("unsaved");}else{$("saveStatus").classList.add("unsaved");}toast("Editable project downloaded");}catch(err){$("saveStatus").textContent="Project not saved · fix the reported limit";$("saveStatus").classList.add("unsaved");toast("Could not save project: "+err.message);}}
+  function audioAssetExtension(name,mimeType){
+    const allowed=new Set(["aac","aif","aiff","flac","m4a","mp3","ogg","oga","opus","wav","webm","mp4"]);
+    const match=String(name||"").match(/\.([a-z0-9]{1,8})$/i);
+    if(match&&allowed.has(match[1].toLowerCase()))return match[1].toLowerCase();
+    const byMime={"audio/aac":"aac","audio/flac":"flac","audio/mp4":"m4a","audio/mpeg":"mp3","audio/ogg":"ogg","audio/opus":"opus","audio/wav":"wav","audio/x-wav":"wav","audio/webm":"webm"};
+    return byMime[String(mimeType||"").split(";")[0].toLowerCase()]||"audio";
+  }
+  async function buildPortableProjectPackage(){
+    const packageProject=clone(project);
+    const projectText=JSON.stringify(packageProject,null,2);
+    const projectBlob=new Blob([projectText],{type:"application/json"});
+    if(projectBlob.size>MAX_PROJECT_FILE_BYTES)throw new Error("Project data exceeds the 32 MiB JSON safety limit.");
+    const entries=[{name:"project.json",blob:projectBlob}];
+    const audioAssets=[],includedIds=new Set();
+    for(const track of packageProject.audioTracks||[]){
+      if(!(track.durationSec>0))continue;
+      if(!track.assetId){
+        audioAssets.push({trackId:track.id,name:track.name||"Audio track",missing:true,path:null});
+        continue;
+      }
+      if(includedIds.has(track.assetId))continue;
+      includedIds.add(track.assetId);
+      const asset=await getAudioAsset(track.assetId);
+      if(!asset){
+        audioAssets.push({assetId:track.assetId,name:track.name||"Audio track",missing:true,path:null});
+        continue;
+      }
+      if(asset.size!==asset.blob.size||asset.size>MAX_AUDIO_ASSET_BYTES)throw new Error(`Audio media "${asset.name}" has an invalid stored size.`);
+      if(await sha256Blob(asset.blob)!==asset.sha256)throw new Error(`Audio media "${asset.name}" failed its SHA-256 integrity check. Re-import that track before saving.`);
+      const path=`assets/audio/${asset.assetId}.${audioAssetExtension(asset.name,asset.mimeType)}`;
+      audioAssets.push({assetId:asset.assetId,name:asset.name,mimeType:asset.mimeType,size:asset.size,sha256:asset.sha256,path});
+      entries.push({name:path,blob:asset.blob});
+    }
+    const manifest={format:"animeforge.project-package",version:1,createdAt:new Date().toISOString(),projectFile:"project.json",audioAssets};
+    entries.push({name:"animeforge-manifest.json",blob:new Blob([JSON.stringify(manifest,null,2)],{type:"application/json"})});
+    const blob=await createStoredZip(entries,MAX_PROJECT_PACKAGE_BYTES);
+    return {blob,missingAudioCount:audioAssets.filter(asset=>asset.missing).length};
+  }
+  async function saveProject(){
+    const button=$("saveProjectBtn"),originalText=button.textContent;
+    button.disabled=true;button.textContent="Packaging…";
+    try{
+      project.name=$("projectName").value.trim()||"Untitled animation";
+      project.updated_at=new Date().toISOString();
+      validateProject(project);
+      const result=await buildPortableProjectPackage();
+      downloadBlob(result.blob,fileSafeName(project.name)+".animeforge");
+      dirty=false;
+      const recovered=persistLocalDraft();
+      if(recovered){$("saveStatus").textContent="Portable package downloaded · local backup saved";$("saveStatus").classList.remove("unsaved");}
+      else $("saveStatus").classList.add("unsaved");
+      toast(result.missingAudioCount
+        ?`Project packaged, but ${result.missingAudioCount} audio track${result.missingAudioCount===1?" is":"s are"} missing media. Relink before sharing.`
+        :"Portable AnimeForge project package downloaded.");
+    }catch(err){
+      $("saveStatus").textContent="Project not saved · fix the reported issue";
+      $("saveStatus").classList.add("unsaved");
+      toast("Could not package project: "+(err?.message||"unknown error"));
+    }finally{
+      button.disabled=false;button.textContent=originalText;
+    }
+  }
+  async function importPortableProject(file){
+    const entries=await readStoredZip(file,MAX_PROJECT_PACKAGE_BYTES,16);
+    const manifestBytes=entries.get("animeforge-manifest.json");
+    const projectBytes=entries.get("project.json");
+    if(!manifestBytes||!projectBytes)throw new Error("AnimeForge package is missing its project manifest or project data.");
+    if(projectBytes.byteLength>MAX_PROJECT_FILE_BYTES)throw new Error("Project data exceeds the 32 MiB JSON safety limit.");
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    const manifest=JSON.parse(decoder.decode(manifestBytes));
+    if(manifest?.format!=="animeforge.project-package"||manifest.version!==1||manifest.projectFile!=="project.json")throw new Error("This AnimeForge package version is not supported.");
+    if(!Array.isArray(manifest.audioAssets)||manifest.audioAssets.length>4)throw new Error("The package contains an invalid audio asset list.");
+    const importedProject=normalizeProject(JSON.parse(decoder.decode(projectBytes)));
+    validateProject(importedProject);
+    const tracks=importedProject.audioTracks||[];
+    const trackAssetIds=new Set(tracks.map(track=>track.assetId).filter(Boolean));
+    const restoredAssets=[],knownAssetIds=new Set(),knownPaths=new Set(["project.json","animeforge-manifest.json"]);
+    for(const item of manifest.audioAssets){
+      if(!item||typeof item!=="object")throw new Error("The package contains invalid audio metadata.");
+      if(item.path===null){
+        if(item.assetId&&(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.assetId)||!trackAssetIds.has(item.assetId)))throw new Error("The package refers to an unknown audio track.");
+        continue;
+      }
+      if(typeof item.assetId!=="string"||!trackAssetIds.has(item.assetId)||knownAssetIds.has(item.assetId))throw new Error("The package contains an unreferenced or duplicate audio asset.");
+      if(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.assetId))throw new Error("The package contains an invalid audio asset ID.");
+      const expectedPath=`assets/audio/${item.assetId}.${audioAssetExtension(item.name,item.mimeType)}`;
+      if(item.path!==expectedPath||knownPaths.has(item.path))throw new Error("The package contains an unsafe or duplicate audio path.");
+      const bytes=entries.get(item.path);
+      if(!bytes||bytes.byteLength!==item.size||bytes.byteLength<=0||bytes.byteLength>MAX_AUDIO_ASSET_BYTES)throw new Error("An audio file is missing or exceeds its 64 MiB limit.");
+      const blob=new Blob([bytes],{type:typeof item.mimeType==="string"?item.mimeType:"application/octet-stream"});
+      const checksum=await sha256Blob(blob);
+      if(checksum!==item.sha256)throw new Error(`Audio media "${item.name||item.assetId}" failed its SHA-256 check.`);
+      const now=new Date().toISOString();
+      restoredAssets.push({assetId:item.assetId,name:String(item.name||"audio").slice(0,180),mimeType:blob.type||"application/octet-stream",size:blob.size,sha256:checksum,createdAt:now,updatedAt:now,blob});
+      knownAssetIds.add(item.assetId);knownPaths.add(item.path);
+    }
+    for(const track of tracks){
+      if(track.assetId&&!manifest.audioAssets.some(item=>item?.assetId===track.assetId))throw new Error("The package omitted audio media metadata for a referenced track.");
+    }
+    for(const path of entries.keys())if(!knownPaths.has(path))throw new Error("The package contains an unrecognised file: "+path);
+    await saveAudioAssets(restoredAssets);
+    loadNormalizedProject(importedProject);
+    toast("Portable project opened. Audio media restoration is being checked.");
+  }
+  async function openProjectFile(file){
+    if(file.size>MAX_PROJECT_PACKAGE_BYTES)throw new Error("Project file exceeds the 256 MiB package limit.");
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const isZip=bytes.length>=4&&bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===0x03&&bytes[3]===0x04;
+    if(isZip){await importPortableProject(new Blob([bytes]));return;}
+    if(bytes.byteLength>MAX_PROJECT_FILE_BYTES)throw new Error("Legacy JSON projects are limited to 32 MiB.");
+    const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    loadNormalizedProject(JSON.parse(raw));
+    toast("Legacy JSON project opened. Any audio media not embedded in it must be relinked.");
+  }
   $("projectName").oninput=()=>markDirty();
-  $("saveProjectBtn").onclick=saveProject;$("openProjectBtn").onclick=()=>$("openProjectInput").click();
-  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>MAX_PROJECT_FILE_BYTES)throw new Error("Project file exceeds the 32 MiB import limit.");const raw=await file.text();if(raw.length>MAX_PROJECT_FILE_BYTES)throw new Error("Project text exceeds the 32 MiB import limit.");loadNormalizedProject(JSON.parse(raw));toast("Project opened");}catch(err){toast("Could not open project: "+err.message);}e.target.value="";};
+  $("saveProjectBtn").onclick=()=>{void saveProject();};$("openProjectBtn").onclick=()=>$("openProjectInput").click();
+  $("openProjectInput").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{await openProjectFile(file);}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}e.target.value="";};
   $("newProjectBtn").onclick=async()=>{if(dirty&&!await confirmDialog("Start a new project?","Unsaved edits stay in this browser. Save a project file if you want a permanent copy.","Continue"))return;modals.openNewProjectWizard();};
   async function exportWebM(){
+    if(playing)stopPlayback();
+    const btn=$("exportVideoBtn");
+    const originalHtml=btn.innerHTML;
+    btn.disabled=true;
+    btn.textContent="Preparing WebM…";
+    try{
+      const tracksToMix=project.audioTracks?.length
+        ?project.audioTracks
+        :(project.audio?[project.audio]:[]);
+      const audioInputs=tracksToMix
+        .filter(track=>track.assetId&&audioBuffers.has(track.assetId))
+        .map((track,index)=>{
+          const buffer=audioBuffers.get(track.assetId);
+          return {
+            id:String(track.id||("legacy-audio-"+index)),
+            buffer,
+            offsetFrames:Number.isFinite(track.offsetFrames)?track.offsetFrames:0,
+            trimStartSec:Number.isFinite(track.trimStartSec)?track.trimStartSec:0,
+            trimEndSec:Number.isFinite(track.trimEndSec)
+              ?track.trimEndSec
+              :(Number.isFinite(track.durationSec)?track.durationSec:buffer.duration),
+            volume:Number.isFinite(track.volume)?track.volume:1,
+            muted:Boolean(track.muted)
+          };
+        });
+      const masterVolume=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+      const result=await exportProjectWebM({
+        width:W,
+        height:H,
+        fps:project.fps,
+        frames:project.frames,
+        renderFrame:(frameIndex,context)=>{
+          drawFrameInto(context,frameIndex,1,true,true,false,true);
+        },
+        audioInputs,
+        masterVolume,
+        audioMuted,
+        onProgress:(label)=>{
+          btn.textContent=label;
+        }
+      });
+      downloadBlob(result.blob,fileSafeName(project.name)+".webm");
+      toast(result.hasAudio
+        ?`Movie exported with ${result.codecLabel} video and Opus audio`
+        :`Video export finished (${result.codecLabel})`);
+    }catch(err){
+      if(err?.message==="WEBCODECS_UNAVAILABLE"){
+        btn.disabled=false;
+        btn.innerHTML=originalHtml;
+        toast("Timestamped WebM encoding is unavailable; using the browser recorder fallback.");
+        await exportWebMWithMediaRecorder();
+        return;
+      }
+      toast("WebM export stopped: "+(err?.message||"encoding failed"));
+    }finally{
+      btn.disabled=false;
+      btn.innerHTML=originalHtml;
+    }
+  }
+
+  async function exportWebMWithMediaRecorder(){
     if(!window.MediaRecorder||!stage.captureStream){
       toast("WebM export is not supported in this browser");
       return;
@@ -3336,44 +4081,62 @@ import { createStudioModals } from "/src/studio/modals.ts";
     }
 
     let canvasStream=null,mixedStream=null,recorder=null;
+    let audioTimelineOscillator=null;
     const audioNodesToStop=[];
-    const hasAudioTracks=Boolean(!audioMuted&&((project.audioTracks&&project.audioTracks.length)||loadedAudioBuffer));
+    const audioSourcesToSchedule=[];
+    const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
+    const totalExportSec=totalFrames/Math.max(1,project.fps||12);
+    const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
+    const playableTracks=tracksToMix
+      .filter(track=>track.assetId&&audioBuffers.has(track.assetId))
+      .map((track,index)=>({...track,id:String(track.id||("legacy-audio-"+index))}));
+    const audioTrackById=new Map(playableTracks.map(track=>[track.id,track]));
+    const audioSchedule=audioMuted?[]:buildAudioPlaybackSchedule(playableTracks,project.fps,0,totalExportSec);
+    const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
+    const hasAudioTracks=audioSchedule.length>0&&masterVol>0;
     try{
-      canvasStream=canvas.captureStream(project.fps);
+      // Prefer zero-rate capture with explicit requestFrame() calls. This lets
+      // each video frame use the same audio-clock-paced schedule below instead
+      // of allowing the browser's fixed-rate capture throttle to drop a late
+      // final frame. Fall back to timed capture if manual capture is unavailable.
+      try{
+        const manualStream=canvas.captureStream(0);
+        const manualTrack=manualStream.getVideoTracks()[0];
+        if(manualTrack&&typeof manualTrack.requestFrame==="function"){
+          canvasStream=manualStream;
+        }else{
+          manualStream.getTracks().forEach(t=>t.stop());
+        }
+      }catch(_){}
+      if(!canvasStream)canvasStream=canvas.captureStream(project.fps);
       const tracks=[...canvasStream.getVideoTracks()];
       if(hasAudioTracks){
         if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
         if(audioCtx.state==="suspended")await audioCtx.resume();
         const dest=audioCtx.createMediaStreamDestination();
-        const masterVol=(Number($("audioVolume")?.value??85))/100;
-        const totalFrames=project.frames.reduce((n,f)=>n+(f.duration||1),0);
-        const totalExportSec=totalFrames/project.fps;
-        let anyAudioPlayed=false;
-        const tracksToMix=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
-        for(const t of tracksToMix){
-          if(t.muted)continue;
-          const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:loadedAudioBuffer);
+        // Keep the encoded audio track alive for the full project duration.
+        // Without a silent source, MediaRecorder ends the audio stream as soon
+        // as the last audible clip ends, even when the video continues.
+        const timelineSilenceGain=audioCtx.createGain();
+        timelineSilenceGain.gain.value=0;
+        audioTimelineOscillator=audioCtx.createOscillator();
+        audioTimelineOscillator.connect(timelineSilenceGain);
+        timelineSilenceGain.connect(dest);
+        audioNodesToStop.push(audioTimelineOscillator);
+        for(const entry of audioSchedule){
+          const audioTrack=audioTrackById.get(entry.trackId);
+          const buf=audioTrack?.assetId?audioBuffers.get(audioTrack.assetId)||null:null;
           if(!buf)continue;
-          const clip=clampAudioClip(t);
-          const offsetFrames=clip.offsetFrames||0;
-          const offsetSec=offsetFrames/project.fps;
-          const trimStart=offsetSec<0?Math.min(clip.trimEndSec,clip.trimStartSec+Math.abs(offsetSec)):clip.trimStartSec;
-          const maxAvail=Math.max(0,clip.trimEndSec-trimStart);
-          const playDur=Math.min(maxAvail,Math.max(0.05,totalExportSec-Math.max(0,offsetSec)));
-          if(playDur>0.02){
-            const gain=audioCtx.createGain();
-            gain.gain.value=(t.volume??1)*masterVol;
-            const src=audioCtx.createBufferSource();
-            src.buffer=buf;
-            src.connect(gain);
-            gain.connect(dest);
-            const startAt=audioCtx.currentTime+(offsetSec>0?offsetSec:0);
-            src.start(startAt,trimStart,playDur);
-            audioNodesToStop.push(src);
-            anyAudioPlayed=true;
-          }
+          const gain=audioCtx.createGain();
+          gain.gain.value=entry.volume*masterVol;
+          const src=audioCtx.createBufferSource();
+          src.buffer=buf;
+          src.connect(gain);
+          gain.connect(dest);
+          audioNodesToStop.push(src);
+          audioSourcesToSchedule.push({source:src,entry});
         }
-        if(anyAudioPlayed){
+        if(audioNodesToStop.length){
           tracks.push(...dest.stream.getAudioTracks());
         }
       }
@@ -3412,23 +4175,89 @@ import { createStudioModals } from "/src/studio/modals.ts";
 
     try{
       recorder.start(200);
-      const frameMs=1000/project.fps;
+      // Start the audio clock only after MediaRecorder has entered its recording
+      // state, preventing the first scheduled samples from being lost as pre-roll.
+      const audioStartTime=audioCtx?.currentTime??0;
+      if(audioTimelineOscillator){
+        audioTimelineOscillator.start(audioStartTime);
+        audioTimelineOscillator.stop(audioStartTime+totalExportSec);
+      }
+      for(const item of audioSourcesToSchedule){
+        item.source.start(audioStartTime+item.entry.timelineStartSec,item.entry.bufferStartSec,item.entry.durationSec);
+      }
       const exportStart=performance.now();
+      const waitUntilPerformanceTime=async(targetPerformanceTime)=>{
+        while(true){
+          const remainingMs=targetPerformanceTime-performance.now();
+          if(remainingMs<=0)return;
+          await sleep(Math.max(1,Math.min(8,remainingMs)));
+        }
+      };
+      const waitUntilTimelineSec=async(targetSec)=>{
+        if(hasAudioTracks&&audioCtx){
+          const targetAudioTime=audioStartTime+targetSec;
+          // CanvasCaptureMediaStreamTrack timestamps are on the browser's
+          // performance clock. Map each target AudioContext time to that same
+          // clock using the browser-provided audio output timestamp pair, rather
+          // than polling currentTime and capturing after the target has passed.
+          // The mapping is refreshed for every frame, so device-clock drift does
+          // not accumulate across a long recording.
+          let timestamp=null;
+          try{
+            if(typeof audioCtx.getOutputTimestamp==="function"){
+              const candidate=audioCtx.getOutputTimestamp();
+              if(
+                Number.isFinite(candidate?.contextTime)&&candidate.contextTime>0&&
+                Number.isFinite(candidate?.performanceTime)&&candidate.performanceTime>0
+              ){
+                timestamp=candidate;
+              }
+            }
+          }catch(_){}
+          if(timestamp){
+            const targetPerformanceTime=timestamp.performanceTime
+              +(targetAudioTime-timestamp.contextTime)*1000;
+            await waitUntilPerformanceTime(targetPerformanceTime);
+          }else{
+            // Older engines may not provide a usable output timestamp pair.
+            while(audioCtx.currentTime<targetAudioTime){
+              const remainingMs=(targetAudioTime-audioCtx.currentTime)*1000;
+              await sleep(Math.max(1,Math.min(4,remainingMs)));
+            }
+          }
+        }else{
+          await sleep(Math.max(0,exportStart+targetSec*1000-performance.now()));
+        }
+      };
+
+      // Opus final packets can end a little before the recorder's stop time.
+      // Capture one final video frame near that audio-tail boundary so the two
+      // encoded tracks finish together. AudioContext is the master clock when
+      // audio is present; performance.now() is used for silent video exports.
+      // Leave enough time for the explicitly requested final frame to reach
+      // the recorder before the audio timeline ends. Its request is now paced
+      // against a per-frame AudioContext-to-performance-clock mapping.
+      // Silent exports retain a 10 ms lead.
+      const finalFrameLeadSec=hasAudioTracks?0.025:0.01;
+      const finalVideoFrameTime=Math.max(0,totalExportSec-finalFrameLeadSec);
       let step=0;
 
       for(let i=0;i<project.frames.length;i++){
         for(let hold=0;hold<(project.frames[i].duration||1);hold++){
-          drawFrameInto(ctx,i,1,true,true,false,true);
-          requestFrame();
+          const frameTimeSec=step/Math.max(1,project.fps||12);
+          if(frameTimeSec<finalVideoFrameTime){
+            await waitUntilTimelineSec(frameTimeSec);
+            drawFrameInto(ctx,i,1,true,true,false,true);
+            requestFrame();
+          }
           step++;
-          const waitMs=Math.max(0,exportStart+step*frameMs-performance.now());
-          await sleep(waitMs);
         }
       }
 
-      // Give the recorder enough time to capture the final frame.
+      await waitUntilTimelineSec(finalVideoFrameTime);
+      drawFrameInto(ctx,project.frames.length-1,1,true,true,false,true);
       requestFrame();
-      await sleep(Math.max(frameMs,100)*2);
+      await waitUntilTimelineSec(totalExportSec);
       if(recorder.state!=="inactive")recorder.stop();
       await stopped;
     }catch(e){
@@ -3462,17 +4291,18 @@ import { createStudioModals } from "/src/studio/modals.ts";
     btn.textContent="Encoding MP4…";
     try{
       const audioInputs=[];
-      const tracks=project.audioTracks||[];
+      const tracks=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
+      const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
       for(const t of tracks){
         if(t.muted||audioMuted)continue;
-        const buf=audioBuffers.get(t.id)||(t.id===(activeTrack()?.id)?loadedAudioBuffer:null);
+        const buf=t.assetId?audioBuffers.get(t.assetId)||null:null;
         if(buf&&buf.duration>0){
           audioInputs.push({
             buffer:buf,
             offsetFrames:Number.isFinite(t.offsetFrames)?t.offsetFrames:0,
             trimStartSec:Number.isFinite(t.trimStartSec)?t.trimStartSec:0,
             trimEndSec:Number.isFinite(t.trimEndSec)?t.trimEndSec:buf.duration,
-            volume:Math.max(0,Math.min(1,Number.isFinite(t.volume)?t.volume:1))
+            volume:Math.max(0,Math.min(1,Number.isFinite(t.volume)?t.volume:1))*masterVol
           });
         }
       }
@@ -3508,29 +4338,12 @@ import { createStudioModals } from "/src/studio/modals.ts";
   if($("exportMp4Btn"))$("exportMp4Btn").onclick=exportMp4;
   $("sampleProjectBtn").onclick=async()=>{
     if(dirty&&!await confirmDialog("Open the sample animation?","Your current project has unsaved edits. Save a project file first if you want to keep them.","Open sample"))return;
-    dismissQuickstart();stopPlayback();soloLayerId=null;loopStart=null;loopEnd=null;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
+    dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
     try{localStorage.removeItem(RECOVERY_KEY);localStorage.removeItem(RECOVERY_STATUS_KEY);}catch(_){}
     autosaveWarningShown=false;$("projectName").value=project.name;$("canvasBackground").value=project.canvas.background;$("fpsSelect").value=String(project.fps);$("saveStatus").textContent="Sample ready";$("saveStatus").classList.remove("unsaved");renderAll();toast("Editable sample ready · press Play");
   };
-  function zipU16(view,offset,value){view.setUint16(offset,value,true);}
-  function zipU32(view,offset,value){view.setUint32(offset,value>>>0,true);}
-  async function buildStoredZip(entries){
-    const localParts=[],centralParts=[];let localOffset=0,centralSize=0;
-    for(const entry of entries){
-      const nameBytes=new TextEncoder().encode(entry.name);
-      const bytes=new Uint8Array(await entry.blob.arrayBuffer());
-      const crc=zipCrc32(bytes),size=bytes.byteLength;
-      const local=new Uint8Array(30),localView=new DataView(local.buffer);
-      zipU32(localView,0,0x04034b50);zipU16(localView,4,20);zipU16(localView,6,0x0800);zipU16(localView,8,0);zipU16(localView,10,0);zipU16(localView,12,0x21);zipU32(localView,14,crc);zipU32(localView,18,size);zipU32(localView,22,size);zipU16(localView,26,nameBytes.length);zipU16(localView,28,0);
-      localParts.push(local,nameBytes,entry.blob);
-      const central=new Uint8Array(46),centralView=new DataView(central.buffer);
-      zipU32(centralView,0,0x02014b50);zipU16(centralView,4,20);zipU16(centralView,6,20);zipU16(centralView,8,0x0800);zipU16(centralView,10,0);zipU16(centralView,12,0);zipU16(centralView,14,0x21);zipU32(centralView,16,crc);zipU32(centralView,20,size);zipU32(centralView,24,size);zipU16(centralView,28,nameBytes.length);zipU16(centralView,30,0);zipU16(centralView,32,0);zipU16(centralView,34,0);zipU16(centralView,36,0);zipU32(centralView,38,0);zipU32(centralView,42,localOffset);
-      centralParts.push(central,nameBytes);localOffset+=30+nameBytes.length+size;centralSize+=46+nameBytes.length;
-    }
-    const end=new Uint8Array(22),endView=new DataView(end.buffer);
-    zipU32(endView,0,0x06054b50);zipU16(endView,4,0);zipU16(endView,6,0);zipU16(endView,8,entries.length);zipU16(endView,10,entries.length);zipU32(endView,12,centralSize);zipU32(endView,16,localOffset);zipU16(endView,20,0);
-    return new Blob([...localParts,...centralParts,end],{type:"application/zip"});
-  }
+  const buildStoredZip=createStoredZip;
+
   async function exportPngSequence(){
     const btn=$("exportSequenceBtn");if(playing)stopPlayback();btn.disabled=true;
     const originalHtml=btn.innerHTML,entries=[];let totalBytes=0,canvas=null,ctx=null;
@@ -3855,7 +4668,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
       dismissQuickstart();
       stopPlayback();
       stopPlaybackAudio();
-      loadedAudioBuffer = null;
+      resetAudioRuntime();
       soloLayerId = null;
       loopStart = null;
       loopEnd = null;
@@ -4032,6 +4845,7 @@ import { createStudioModals } from "/src/studio/modals.ts";
   });
   window.addEventListener("blur",()=>{spaceDown=false;spaceUsedForPan=false;$("canvasWrap").classList.toggle("pan-ready",activeTool==="pan");});
   window.addEventListener("beforeunload",e=>{if(dirty){persistLocalDraft();e.preventDefault();e.returnValue="";}});
+  $("framesStrip").addEventListener("keydown",handleTimelineGridKeydown);
   setSelection([]);
   renderAll();
   function readRecoveryFailure(){try{const value=JSON.parse(localStorage.getItem(RECOVERY_STATUS_KEY)||"null");return value&&value.format==="animeforge.recovery-status"&&value.version===1?value:null;}catch(_){return null;}}

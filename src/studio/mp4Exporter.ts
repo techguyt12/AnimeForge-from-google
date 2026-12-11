@@ -1,3 +1,5 @@
+import { buildAudioPlaybackSchedule } from "./logic";
+
 import {
   AudioBufferSource,
   BufferTarget,
@@ -44,39 +46,35 @@ export async function mixAudioTracksOffline(
     return null;
   }
 
+  const identifiedInputs = audioInputs.map((input, index) => ({
+    ...input,
+    id: "audio-" + index,
+    durationSec: input.buffer.duration,
+  }));
+  const byId = new Map(identifiedInputs.map((input) => [input.id, input]));
+  const schedule = buildAudioPlaybackSchedule(identifiedInputs, fps, 0, totalDurationSec);
+  if (!schedule.length) return null;
+
+  // Avoid allocating a potentially large OfflineAudioContext when all clips
+  // are muted, silent, outside the export range or otherwise unplayable.
   const totalSamples = Math.max(sampleRate, Math.ceil(totalDurationSec * sampleRate));
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
-  let scheduled = 0;
 
-  for (const input of audioInputs) {
-    if (!input.buffer || input.volume <= 0) continue;
-
-    const offsetSec = (input.offsetFrames || 0) / fps;
-    const trimStart =
-      offsetSec < 0
-        ? Math.min(input.trimEndSec, input.trimStartSec + Math.abs(offsetSec))
-        : input.trimStartSec;
-    const maxAvailable = Math.max(0, input.trimEndSec - trimStart);
-    const playDuration = Math.min(
-      maxAvailable,
-      Math.max(0, totalDurationSec - Math.max(0, offsetSec))
-    );
-
-    if (playDuration <= 0.02) continue;
+  for (const entry of schedule) {
+    const input = byId.get(entry.trackId);
+    if (!input?.buffer) continue;
 
     const source = offline.createBufferSource();
     source.buffer = input.buffer;
 
     const gain = offline.createGain();
-    gain.gain.value = Math.max(0, Math.min(1, input.volume));
+    gain.gain.value = entry.volume;
 
     source.connect(gain);
     gain.connect(offline.destination);
-    source.start(Math.max(0, offsetSec), trimStart, playDuration);
-    scheduled++;
+    source.start(entry.timelineStartSec, entry.bufferStartSec, entry.durationSec);
   }
 
-  if (!scheduled) return null;
   return offline.startRendering();
 }
 

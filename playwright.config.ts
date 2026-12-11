@@ -21,7 +21,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "HOST=127.0.0.1 PORT=4179 NODE_ENV=production bun run start",
+    command: "bun run start",
+    env: {
+      HOST: "127.0.0.1",
+      PORT: "4179",
+      NODE_ENV: "production",
+    },
     url: "http://127.0.0.1:4179/api/health",
     reuseExistingServer: false,
     timeout: 45_000,
