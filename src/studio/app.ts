@@ -65,6 +65,7 @@ import {
   saveAudioAsset,
   saveAudioAssets,
   sha256Blob,
+  auditAudioAssetStorage,
   MAX_AUDIO_ASSET_BYTES,
   MAX_DECODED_AUDIO_BYTES,
   MAX_PROJECT_DECODED_AUDIO_BYTES,
@@ -296,6 +297,29 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     return {renders:perf.renders,lastRenderMs:perf.lastRenderMs,averageRenderMs:avg,maxRenderMs:perf.maxRenderMs,cacheHits:perf.cacheHits,cacheMisses:perf.cacheMisses,cacheEvictions:perf.cacheEvictions,cacheInvalidations:perf.cacheInvalidations,cacheEntries:layerBitmapCache.size,cacheBytes:layerCacheBytes,thumbnailCacheHits:perf.thumbnailCacheHits,thumbnailCacheMisses:perf.thumbnailCacheMisses,thumbnailCacheEvictions:perf.thumbnailCacheEvictions,thumbnailCacheEntries:frameThumbCache.size,thumbnailCacheBytes:frameThumbBytes};
   }
   window.__ANIMEFORGE_PERF__={snapshot:performanceSummary,reset(){Object.assign(perf,{renders:0,lastRenderMs:0,totalRenderMs:0,maxRenderMs:0,cacheHits:0,cacheMisses:0,cacheEvictions:0,cacheInvalidations:0,thumbnailCacheHits:0,thumbnailCacheMisses:0,thumbnailCacheEvictions:0});}};
+  window.__ANIMEFORGE_AUDIO_ASSET_AUDIT__ = async () => {
+    let localRecoveryRaw: string | null = null;
+    let localRecoveryReadFailed = false;
+    let recoveryStatusPresent = false;
+    try {
+      localRecoveryRaw = localStorage.getItem(RECOVERY_KEY);
+      recoveryStatusPresent = Boolean(localStorage.getItem(RECOVERY_STATUS_KEY));
+    } catch (_) {
+      localRecoveryReadFailed = true;
+    }
+
+    const report = await auditAudioAssetStorage({
+      activeProject: project || null,
+      undoSnapshots: [...undoStack],
+      redoSnapshots: [...redoStack],
+      localRecoveryRaw,
+      localRecoveryReadFailed,
+      recoveryStatusPresent,
+    });
+    console.info("[AnimeForge] Read-only audio asset inventory", report);
+    return report;
+  };
+
   function clone(value){return JSON.parse(JSON.stringify(value));}
   function normalizeProject(data: unknown): StudioProjectDocument {
     return normalizeStudioProject(data, makeId);
