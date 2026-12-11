@@ -184,8 +184,8 @@ test("history hydration rejects malformed reference metadata instead of crashing
 });
 
 test("reference retention skips malformed current and historical reference entries", () => {
-  const current = project("Current") as StudioProjectDocument & { references: unknown };
-  current.references = [null, {}, { id: 42 }, { id: " reference-current " }];
+  const current = project("Current");
+  (current as unknown as { references: unknown }).references = [null, {}, { id: 42 }, { id: " reference-current " }];
   const malformedObject = '{"references":{"id":"not-an-array"}}' as ProjectHistorySnapshot;
   const malformedEntries = '{"references":[null,{},{"id":false},{"id":"reference-history"}]}' as ProjectHistorySnapshot;
 
