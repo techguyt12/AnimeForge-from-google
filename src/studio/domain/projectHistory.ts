@@ -14,7 +14,7 @@ function addReferenceIds(value: unknown, target: Set<string>): void {
   for (const reference of value) {
     if (!reference || typeof reference !== "object") continue;
     const id = (reference as { id?: unknown }).id;
-    if (typeof id === "string" && id.trim()) target.add(id);
+    if (typeof id === "string" && id.trim()) target.add(id.trim());
   }
 }
 
