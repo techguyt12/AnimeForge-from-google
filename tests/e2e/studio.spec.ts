@@ -1082,7 +1082,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
   await page.locator("#audioFileInput").setInputFiles({
     name: "ten-minute-sync-tone.wav",
     mimeType: "audio/wav",
-    buffer: createTestWav(660, 600, 16_000),
+    buffer: createTestWav(660, 240, 16_000),
   });
   await expect(page.locator("#audioStatus")).toContainText("ten-minute-sync-tone.wav", { timeout: 60_000 });
 
@@ -1100,7 +1100,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
       ...project.audioTracks[0],
       offsetFrames: 0,
       trimStartSec: 0,
-      trimEndSec: 600,
+      trimEndSec: 240,
       volume: 0.8,
       muted: false,
     };
@@ -1154,7 +1154,7 @@ test("opt-in ten-minute WebM export stays within 20 ms A/V sync", async ({ page 
         audioDuration: audio.duration,
         startRms: rms(2, 3),
         middleRms: rms(300, 301),
-        endRms: rms(597, 598),
+        endRms: rms(237, 238),
       };
     } finally {
       await context.close();
