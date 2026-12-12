@@ -1178,3 +1178,9 @@ body[data-active-tool="rig"] .context-bar {
     min-height: 36px;
   }
 }
+
+
+/* The document camera is directly manipulated: avoid easing after pointer release. */
+.canvas-wrap {
+  transition: none !important;
+}
