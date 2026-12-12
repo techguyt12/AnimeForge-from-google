@@ -2386,7 +2386,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       return;
     }
     if(e.button===1||(e.button===0&&(activeTool==="pan"||spaceDown))){
-      e.preventDefault();const area=$("stageArea");
+      e.preventDefault();
       if(spaceDown)spaceUsedForPan=true;
       stage.setPointerCapture(e.pointerId);
       panDrag={startX:e.clientX,startY:e.clientY,startPanX:viewPanX,startPanY:viewPanY};
