@@ -36,6 +36,15 @@ import {
   buildAudioPlaybackSchedule,
   resolveFontCss,
   extractMagicWandRegion,
+  createLocomotionRigCycle,
+  createContactSheetLayout,
+  getOnionComparisonFrames,
+  interpolateGroupTransformAt,
+  sliceSpriteSheet,
+  sortRasterSequenceFiles,
+  MAX_RASTER_ASSET_BYTES,
+  MAX_PROJECT_RASTER_BYTES,
+  MAX_PROJECT_RASTER_PIXELS,
 } from "./logic.ts";
 import { encodeAnimatedGif } from "./gifEncoder.ts";
 import { exportProjectMp4 } from "./mp4Exporter.ts";
@@ -62,6 +71,10 @@ import {
   createAudioAsset,
   deleteAudioAsset,
   getAudioAsset,
+  createRasterArtworkAssetRecord,
+  getRasterArtworkAsset,
+  getRasterArtworkAssets,
+  saveRasterArtworkAssets,
   saveAudioAsset,
   saveAudioAssets,
   sha256Blob,
@@ -102,6 +115,8 @@ import type {
   ReferenceImage,
   StudioLayer,
   StudioProjectDocument,
+  RasterArtworkAsset,
+  RasterCel,
 } from "./domain/project.ts";
 import type { StudioSelectionState } from "./domain/selection.ts";
 (() => {
@@ -156,7 +171,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   const referenceAssetStore = new Map<string, string>();
   const makeId = (prefix) => prefix + "-" + Math.random().toString(36).slice(2,9);
   const emptyLayer = (name="Layer 1", id="layer-1"): StudioLayer => ({id,name,visible:true,locked:false,alphaLock:false,clipToBelow:false,opacity:1,blendMode:"source-over",groupId:null,fx:{blurPx:0,brightness:100},strokes:[]});
-  const emptyFrame = (layers: StudioLayer[]): AnimationFrame => ({duration:1,viseme:"rest",layers:layers.map(l=>({...l,fx:{...(l.fx||{blurPx:0,brightness:100})},strokes:[]}))});
+  const emptyFrame = (layers: StudioLayer[]): AnimationFrame => ({duration:1,viseme:"rest",layers:layers.map(l=>({...l,fx:{...(l.fx||{blurPx:0,brightness:100})},strokes:l.holdOnBlankFrame?clone(l.strokes||[]):[],rasterCelId:l.holdOnBlankFrame?(l.rasterCelId||null):null}))});
   function setStageResolution(nextW, nextH) {
     W = Math.max(320, Math.min(3840, Math.round(nextW || 960)));
     H = Math.max(240, Math.min(2160, Math.round(nextH || 540)));
@@ -198,7 +213,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   function newProject(name="Untitled animation"): StudioProjectDocument {
     const layer=emptyLayer("Drawing", "layer-1");
-    return {schema:SCHEMA,schema_version:VERSION,project_id:makeId("project"),name,canvas:{width:W,height:H,background:"#ffffff"},fps:12,groups:[],references:[],audio:null,audioTracks:[],frames:[{duration:1,viseme:"rest",layers:[layer]}],created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+    return {schema:SCHEMA,schema_version:VERSION,project_id:makeId("project"),name,canvas:{width:W,height:H,background:"#ffffff"},fps:12,groups:[],references:[],rasterAssets:[],rasterCels:[],audio:null,audioTracks:[],frames:[{duration:1,viseme:"rest",layers:[layer],groupTransforms:{}}],created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
   }
 
   function makeStarterAnimation(): StudioProjectDocument {
@@ -222,6 +237,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   // at the point of mutation. The cap keeps memory predictable on 4 GB devices.
   const LAYER_CACHE_LIMIT_BYTES = 24 * 1024 * 1024;
   const layerBitmapCache = new Map(); // LRU: layer object -> { canvas, bytes }
+  const rasterArtworkImageCache = new Map<string, HTMLImageElement>();
+  const rasterArtworkUrlCache = new Map<string, string>();
   let layerCacheBytes = 0;
   const perf = {renders:0,lastRenderMs:0,totalRenderMs:0,maxRenderMs:0,cacheHits:0,cacheMisses:0,cacheEvictions:0,cacheInvalidations:0,thumbnailCacheHits:0,thumbnailCacheMisses:0,thumbnailCacheEvictions:0};
   function clearLayerBitmapCache(){layerBitmapCache.clear();layerCacheBytes=0;clearFrameThumbCache();}
@@ -244,6 +261,19 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     if(cached){layerBitmapCache.delete(layer);layerBitmapCache.set(layer,cached);perf.cacheHits++;return cached.canvas;}
     perf.cacheMisses++;
     const surface=createLayerBitmapCanvas();const canvas=surface.canvas,context=surface.context;
+    const rasterCel=layer.rasterCelId?(project.rasterCels||[]).find(cel=>cel.id===layer.rasterCelId):null;
+    const rasterAsset=rasterCel?(project.rasterAssets||[]).find(asset=>asset.id===rasterCel.assetId):null;
+    const rasterImage=rasterAsset?ensureRasterArtworkImage(rasterAsset):null;
+    if(rasterCel&&rasterImage&&rasterImage.complete&&rasterImage.naturalWidth){
+      context.save();
+      context.globalAlpha=Math.max(0,Math.min(1,rasterCel.opacity??1));
+      if(rasterCel.flipX||rasterCel.flipY){
+        context.translate(rasterCel.flipX?rasterCel.x*2+rasterCel.width:0,rasterCel.flipY?rasterCel.y*2+rasterCel.height:0);
+        context.scale(rasterCel.flipX?-1:1,rasterCel.flipY?-1:1);
+      }
+      context.drawImage(rasterImage,rasterCel.x,rasterCel.y,rasterCel.width,rasterCel.height);
+      context.restore();
+    }
     for(const stroke of layer.strokes)drawStroke(context,stroke);
     const bytes=W*H*4;
     if(bytes<=LAYER_CACHE_LIMIT_BYTES){
@@ -339,6 +369,76 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   function selectedReference(): ReferenceImage | null {return project.references.find(ref=>ref.id===selectedReferenceId)||null;}
   function clearReferenceImageCache(){referenceImageCache.clear();}
+  function clearRasterArtworkImageCache(){
+    rasterArtworkImageCache.clear();
+    for(const url of rasterArtworkUrlCache.values())URL.revokeObjectURL(url);
+    rasterArtworkUrlCache.clear();
+  }
+  function ensureRasterArtworkImage(asset: RasterArtworkAsset){
+    if(!asset)return null;
+    let image=rasterArtworkImageCache.get(asset.id);
+    if(image)return image;
+    const url=rasterArtworkUrlCache.get(asset.id);
+    if(!url)return null;
+    image=new Image();
+    image.onload=()=>{
+      if(rasterArtworkImageCache.get(asset.id)!==image)return;
+      clearLayerBitmapCache();
+      invalidateAllFrameThumbnails();
+      renderAll();
+    };
+    image.onerror=()=>toast(`Could not decode artwork image: ${asset.name||"artwork"}`);
+    image.src=url;
+    rasterArtworkImageCache.set(asset.id,image);
+    return image;
+  }
+  async function hydrateRasterArtworkForProject(targetProject: StudioProjectDocument){
+    const metadata=targetProject.rasterAssets||[];
+    const needed=metadata.filter(asset=>!rasterArtworkUrlCache.has(asset.id));
+    if(!needed.length)return [];
+    const records=await getRasterArtworkAssets(needed.map(asset=>asset.id));
+    const byId=new Map(records.map(record=>[record.id,record]));
+    const missing=[];
+    for(const asset of needed){
+      const record=byId.get(asset.id);
+      if(!record||record.size!==asset.size||record.sha256!==asset.sha256||record.mimeType!==asset.mimeType){
+        missing.push(asset.name||asset.id);
+        continue;
+      }
+      rasterArtworkUrlCache.set(asset.id,URL.createObjectURL(record.blob));
+    }
+    clearLayerBitmapCache();
+    invalidateAllFrameThumbnails();
+    renderAll();
+    if(missing.length)toast(`Missing or damaged artwork assets: ${missing.slice(0,3).join(", ")}${missing.length>3?"…":""}`);
+    return missing;
+  }
+  async function preloadRasterArtworkForFrame(frameIndex: number){
+    const frame=project.frames[frameIndex];
+    if(!frame)return;
+    const celIds=new Set((frame.layers||[]).map(layer=>layer.rasterCelId).filter(Boolean));
+    const celMap=new Map((project.rasterCels||[]).map(cel=>[cel.id,cel]));
+    const assetIds=new Set(Array.from(celIds).map(id=>celMap.get(id)?.assetId).filter(Boolean));
+    const assetMap=new Map((project.rasterAssets||[]).map(asset=>[asset.id,asset]));
+    for(const assetId of assetIds){
+      const metadata=assetMap.get(assetId);
+      if(!metadata)throw new Error("A frame references artwork that is not in this project.");
+      const image=ensureRasterArtworkImage(metadata);
+      if(!image)throw new Error("Artwork media is missing from local storage: "+metadata.name);
+      if(!image.complete){
+        if(typeof image.decode==="function")await image.decode();
+        else await new Promise((resolve,reject)=>{
+          image.addEventListener("load",resolve,{once:true});
+          image.addEventListener("error",()=>reject(new Error("Could not decode artwork: "+metadata.name)),{once:true});
+        });
+      }
+      if(!image.naturalWidth)throw new Error("Could not decode artwork: "+metadata.name);
+    }
+  }
+  async function preloadRasterArtworkForProject(){
+    await hydrateRasterArtworkForProject(project);
+    for(let frameIndex=0;frameIndex<project.frames.length;frameIndex++)await preloadRasterArtworkForFrame(frameIndex);
+  }
   function ensureReferenceImage(ref){if(!ref)return null;let image=referenceImageCache.get(ref.id);if(image)return image;image=new Image();image.onload=()=>{renderStage();};image.onerror=()=>{toast(`Could not decode reference image: ${ref.name||"image"}`);};image.src=ref.dataUrl;referenceImageCache.set(ref.id,image);return image;}
   function drawReferenceImages(ctx){for(const ref of project.references||[]){if(ref.visible===false||!(ref.opacity>0))continue;const image=ensureReferenceImage(ref);if(!image||!image.complete||!image.naturalWidth)continue;ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,ref.opacity));if(ref.flipX){ctx.translate(ref.x+ref.width,ref.y);ctx.scale(-1,1);ctx.drawImage(image,0,0,ref.width,ref.height);}else ctx.drawImage(image,ref.x,ref.y,ref.width,ref.height);ctx.restore();}}
   function hitReference(point){for(let i=(project.references||[]).length-1;i>=0;i--){const ref=project.references[i];if(ref.visible!==false&&point.x>=ref.x&&point.x<=ref.x+ref.width&&point.y>=ref.y&&point.y<=ref.y+ref.height)return ref;}return null;}
@@ -459,7 +559,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     pruneReferenceAssetStore();
     updateUndoButtons();
   }
-  function restoreSnapshot(raw: ProjectHistorySnapshot): void {clearLayerBitmapCache();clearReferenceImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);void restoreAudioAssetsForProject(project);$("projectName").value=project.name;markDirty();renderAll();}
+  function restoreSnapshot(raw: ProjectHistorySnapshot): void {clearLayerBitmapCache();clearReferenceImageCache();clearRasterArtworkImageCache();project=normalizeProject(hydrateHistorySnapshot(raw));if(project.canvas?.width&&project.canvas?.height&&(project.canvas.width!==W||project.canvas.height!==H))setStageResolution(project.canvas.width,project.canvas.height);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;if(!project.frames[currentFrame].layers.some(l=>l.id===selectedLayerId))selectedLayerId=project.frames[currentFrame].layers[0]?.id;setSelection([]);void hydrateRasterArtworkForProject(project);void restoreAudioAssetsForProject(project);$("projectName").value=project.name;markDirty();renderAll();}
   function updateUndoButtons(){$("undoBtn").disabled=undoStack.length===0;$("redoBtn").disabled=redoStack.length===0;}
   function undo(): void {
     if (!undoStack.length) return;
@@ -762,6 +862,24 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     if(bright!==100)parts.push(`brightness(${bright}%)`);
     return parts.length?parts.join(" "):"none";
   }
+  function applyLayerGroupTransforms(ctx,layer,frameIndex){
+    const chain=[],seen=new Set();
+    let group=groupForLayer(layer);
+    while(group&&!seen.has(group.id)){
+      chain.push(group);
+      seen.add(group.id);
+      group=group.parentId?project.groups.find(item=>item.id===group.parentId):null;
+    }
+    chain.reverse();
+    for(const item of chain){
+      const transform=interpolateGroupTransformAt(project.frames,item.id,frameIndex,item.transform);
+      const cx=W/2,cy=H/2;
+      ctx.translate(cx+transform.x,cy+transform.y);
+      ctx.rotate((transform.rotationDeg||0)*Math.PI/180);
+      ctx.scale(transform.scaleX||1,transform.scaleY||1);
+      ctx.translate(-cx,-cy);
+    }
+  }
   // Reference images are deliberately not part of drawFrameInto: PNG/WebM exports contain artwork only.
   function drawFrameInto(ctx,index,alpha=1,includeBackground=true,applyCamera=false,showRigHandles=false,ignoreSolo=false,includeRig=true){
     if(index<0||index>=project.frames.length)return;
@@ -806,6 +924,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
         ctx.rotate((cam.rotationDeg||0)*Math.PI/180);
         ctx.translate(-W/2-cam.x*parallax,-H/2-cam.y*parallax);
       }
+      applyLayerGroupTransforms(ctx,layer,index);
       ctx.globalAlpha=alpha*(soloActive?1:layer.opacity);
       ctx.globalCompositeOperation=layer.blendMode||"source-over";
       const filt=buildLayerFilter(layer);
@@ -940,25 +1059,12 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     stageCtx.clearRect(0,0,W,H);stageCtx.fillStyle=project.canvas.background||"#ffffff";stageCtx.fillRect(0,0,W,H);
     drawReferenceImages(stageCtx);
     if(onion&&!playing){
-      for(let offset=onionBefore;offset>=1;offset--){
-        const idx=currentFrame-offset;
-        if(idx>=0){
-          const alpha=Math.max(0.04,onionOpacity*(1-(offset-1)*0.35));
-          drawTintedFrameInto(stageCtx,idx,alpha,"#e05a6d",onionRigGhost);
-        }
-      }
+      const ghosts=getOnionComparisonFrames(currentFrame,project.frames.length,onionBefore,onionAfter,onionOpacity);
+      for(const ghost of ghosts)drawTintedFrameInto(stageCtx,ghost.frameIndex,ghost.opacity,ghost.tint,onionRigGhost);
     }
     activeEraserPreview=activeStroke&&activeStroke.tool==="eraser"?{layer:layerNow(),stroke:activeStroke,mirror:symmetryMode?mirrorStroke(activeStroke,symmetryMode):null}:null;
     try{drawFrameInto(stageCtx,currentFrame,1,false,true,activeTool==="rig"&&!playing);}finally{activeEraserPreview=null;}
-    if(onion&&!playing){
-      for(let offset=1;offset<=onionAfter;offset++){
-        const idx=currentFrame+offset;
-        if(idx<project.frames.length){
-          const alpha=Math.max(0.04,onionOpacity*0.78*(1-(offset-1)*0.35));
-          drawTintedFrameInto(stageCtx,idx,alpha,"#3b9ae1",onionRigGhost);
-        }
-      }
-    }
+
     drawStageGrid(stageCtx);
     const selectedRef=selectedReference();
     if(selectedRef&&activeTool==="reference"){
@@ -1507,7 +1613,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     $("frameSelectionHint").textContent=selectedCount>1?selectedCount+" frames selected · holds & buttons apply to selection":"Click · Shift range · Ctrl/⌘ toggle";
     const multi=selectedCount>1,activeLayer=layerNow();
     if($("duplicateFrameBtn")){$("duplicateFrameBtn").textContent=multi?"Duplicate ("+selectedCount+")":"Duplicate";$("duplicateFrameBtn").disabled=selectedCount===0||project.frames.length+selectedCount>MAX_FRAMES;}
-    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?"Clear ("+selectedCount+")":"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&layer.strokes.length));}
+    if($("clearFrameBtn")){$("clearFrameBtn").textContent=multi?"Clear ("+selectedCount+")":"Clear layer";$("clearFrameBtn").disabled=!selectedFramesForBatch().some(index=>project.frames[index]?.layers.some(layer=>layer.id===activeLayer?.id&&!layer.locked&&(layer.strokes.length||layer.rasterCelId)));}
     if($("deleteFrameBtn")){$("deleteFrameBtn").textContent=multi?"Delete ("+selectedCount+")":"Delete";$("deleteFrameBtn").disabled=selectedCount===0;}
     updateLoopButtons();
   }
@@ -1706,9 +1812,9 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   function clearLayerOnSelectedFrames(){
     if(playing)stopPlayback();
     const indices=selectedFramesForBatch();
-    const targets=indices.map(i=>project.frames[i].layers.find(layer=>layer.id===selectedLayerId)).filter(layer=>layer&&!layer.locked&&layer.strokes.length);
+    const targets=indices.map(i=>project.frames[i].layers.find(layer=>layer.id===selectedLayerId)).filter(layer=>layer&&!layer.locked&&(layer.strokes.length||layer.rasterCelId));
     if(!targets.length){toast("No unlocked artwork on the selected frames");return false;}
-    snapshot();for(const layer of targets){layer.strokes=[];invalidateLayerBitmap(layer);}
+    snapshot();for(const layer of targets){layer.strokes=[];layer.rasterCelId=null;invalidateLayerBitmap(layer);}
     setSelection([]);markDirty(true);renderAll();toast(`Cleared active layer on ${targets.length} frame${targets.length===1?"":"s"}`,{undo:true});return true;
   }
   function duplicateSelectedFrames(){
@@ -1763,7 +1869,37 @@ import type { StudioSelectionState } from "./domain/selection.ts";
         for(const cand of project.groups){if(cand.id!==group.id){const o=document.createElement("option");o.value=cand.id;o.textContent=cand.name;nestSelect.append(o);}}
         nestSelect.value=group.parentId||"";
         nestSelect.onchange=()=>{snapshot();group.parentId=nestSelect.value||null;markDirty(true);renderLayers();renderStage();};
-        header.append(collapse,eye,label,nestSelect);list.append(header);
+        const motionKey=document.createElement("button");
+        motionKey.className="layer-mini"+(project.frames[currentFrame]?.groupTransforms?.[group.id]?" toggle-active":"");
+        motionKey.textContent="◇";motionKey.title="Set or remove character group transform key on this frame";
+        motionKey.setAttribute("aria-label","Character group transform key");
+        motionKey.onclick=async()=>{
+          const existing=project.frames[currentFrame]?.groupTransforms?.[group.id];
+          if(existing){
+            snapshot();delete project.frames[currentFrame].groupTransforms[group.id];
+            markDirty(true);renderAll();toast(`Transform key removed from "${group.name}"`);
+            return;
+          }
+          const current=interpolateGroupTransformAt(project.frames,group.id,currentFrame,group.transform);
+          const value=await promptDialog("Character group transform",`${current.x.toFixed(1)}, ${current.y.toFixed(1)}, ${current.scaleX.toFixed(2)}, ${current.rotationDeg.toFixed(1)}`,"Set Key");
+          if(!value)return;
+          const parts=value.split(/[,;\s]+/).filter(Boolean).map(Number);
+          if(parts.length!==4||!parts.every(Number.isFinite)||parts[2]<=0){
+            toast("Enter x, y, positive scale and rotation, separated by commas");
+            return;
+          }
+          snapshot();
+          project.frames[currentFrame].groupTransforms=project.frames[currentFrame].groupTransforms||{};
+          project.frames[currentFrame].groupTransforms[group.id]={
+            x:parts[0],y:parts[1],scaleX:parts[2],scaleY:parts[2],rotationDeg:parts[3],easing:"ease-in-out"
+          };
+          markDirty(true);renderAll();toast(`Transform key set for "${group.name}"`);
+        };
+        motionKey.title=project.frames[currentFrame]?.groupTransforms?.[group.id]
+          ?`Remove transform key from "${group.name}"`
+          :`Set transform key for "${group.name}" (x,y,scale,rotation)`;
+        motionKey.ondblclick=event=>event.stopPropagation();
+        header.append(collapse,eye,label,nestSelect,motionKey);list.append(header);
       }
       if(group&&(group.collapsed||(group.parentId&&project.groups.find(g=>g.id===group.parentId)?.collapsed)))return;
       const row=document.createElement("div");row.className="layer-row"+(layer.id===selectedLayerId?" selected":"")+(group?" nested":"");
@@ -1826,15 +1962,19 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       project.frames.forEach((f,i)=>{
         const td=document.createElement("td");
         const cel=f.layers.find(l=>l.id===ldef.id);
-        const cnt=cel?.strokes?.length||0;
+        const cnt=(cel?.strokes?.length||0)+(cel?.rasterCelId?1:0);
         td.className="xsheet-cell"+(cnt?" has-art":"")+(i===currentFrame?" active-col":"");
         td.textContent=cnt?String(cnt):"·";
-        td.title="Click to edit cell · Double-click empty cell to extend previous frame";
+        td.title="Click to edit cell · Double-click empty cell to hold the previous frame artwork";
         td.onclick=()=>{selectedLayerId=ldef.id;selectFrame(i);};
         td.ondblclick=()=>{
           if(cnt===0&&i>0&&cel&&!cel.locked){
             const prevCel=project.frames[i-1]?.layers?.find(l=>l.id===ldef.id);
-            if(prevCel?.strokes?.length){snapshot();cel.strokes=clone(prevCel.strokes);invalidateLayerBitmap(cel);selectedLayerId=ldef.id;markDirty();selectFrame(i);toast(`Extended "${ldef.name}" onto frame ${i+1}`);}
+            if(prevCel&&(prevCel.strokes?.length||prevCel.rasterCelId)){
+              snapshot();cel.strokes=clone(prevCel.strokes||[]);cel.rasterCelId=prevCel.rasterCelId||null;
+              invalidateLayerBitmap(cel);selectedLayerId=ldef.id;markDirty();selectFrame(i);
+              toast(`Held previous artwork on frame ${i+1}`);
+            }
           }
         };
         tr.append(td);
@@ -2097,11 +2237,45 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     if($("focusOnionBtn"))$("focusOnionBtn").classList.toggle("toggle-on",onion);
   }
   function renderMeta(){$("moveFrameLeftBtn").disabled=currentFrame<=0;$("moveFrameRightBtn").disabled=currentFrame>=project.frames.length-1;$("currentFrameLabel").textContent=`${currentFrame+1} / ${project.frames.length}`;const total=project.frames.reduce((n,f)=>n+(f.duration||1),0);const seconds=total/project.fps;$("durationLabel").textContent=`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,"0")}`;$("canvasInfo").textContent=`${W} × ${H} · ${project.fps} FPS`;if(document.activeElement!==$("frameExposure"))$("frameExposure").value=String(project.frames[currentFrame].duration||1);$("frameHoldLabel").textContent=selectedFrameIndices.size>1?"Hold ("+selectedFrameIndices.size+" selected)":"Hold";const scrubber=$("frameScrubber");if(scrubber){scrubber.max=String(Math.max(0,project.frames.length-1));scrubber.value=String(currentFrame);scrubber.disabled=project.frames.length<2;}syncFocusHud();}
-  function renderAll(){renderStage();renderFramesStrip();renderXSheet();renderLayers();renderSceneInspectorControls();renderReferences();renderMeta();renderSwatches();renderBrushPreview();if(typeof renderContextBar==="function")renderContextBar();if(typeof renderInspectorContext==="function")renderInspectorContext();if(typeof updateQuickstartVisibility==="function")updateQuickstartVisibility();if(document.activeElement!==$("canvasBackground"))$("canvasBackground").value=project.canvas.background||"#ffffff";$("playBtn").textContent=playing?"Ⅱ Pause":"▶ Play";if($("mobPlayBtn"))$("mobPlayBtn").textContent=playing?"Ⅱ":"▶";syncFocusHud();updateUndoButtons();}
+  function updateHoldLayerExposureButton(){const button=$("holdLayerExposureBtn");if(!button)return;const layer=layerNow();const held=Boolean(layer?.holdOnBlankFrame);button.textContent=held?"Held on new frames":"Hold on new frames";button.setAttribute("aria-pressed",String(held));button.disabled=!layer||Boolean(layer.locked);}
+  function renderAll(){renderStage();renderFramesStrip();renderXSheet();renderLayers();updateHoldLayerExposureButton();renderSceneInspectorControls();renderReferences();renderMeta();renderSwatches();renderBrushPreview();if(typeof renderContextBar==="function")renderContextBar();if(typeof renderInspectorContext==="function")renderInspectorContext();if(typeof updateQuickstartVisibility==="function")updateQuickstartVisibility();if(document.activeElement!==$("canvasBackground"))$("canvasBackground").value=project.canvas.background||"#ffffff";$("playBtn").textContent=playing?"Ⅱ Pause":"▶ Play";if($("mobPlayBtn"))$("mobPlayBtn").textContent=playing?"Ⅱ":"▶";syncFocusHud();updateUndoButtons();}
+
+  function insertLocomotionCycle(kind: "walk" | "run"){
+    if(playing)stopPlayback();
+    const poseCount=8;
+    if(project.frames.length+poseCount>MAX_FRAMES){
+      toast("There is not enough timeline space for an eight-pose guide cycle");
+      return false;
+    }
+    const layerCount=project.frames[0]?.layers?.length||1;
+    if((project.frames.length+poseCount)*layerCount>MAX_FRAME_LAYER_CELLS){
+      toast("The project has reached its frame/layer safety limit");
+      return false;
+    }
+    snapshot();
+    const source=project.frames[currentFrame];
+    const poses=createLocomotionRigCycle(kind,W/2,H*.64,poseCount);
+    const frames=poses.map(pose=>{
+      const frame=clone(source);
+      frame.duration=1;
+      frame.rig=pose;
+      return frame;
+    });
+    const insertAt=currentFrame+1;
+    project.frames.splice(insertAt,0,...frames);
+    currentFrame=insertAt;
+    selectedFrameIndices=new Set(frames.map((_,index)=>insertAt+index));
+    lastSelectedFrame=currentFrame;
+    setSelection([]);
+    markDirty(true);
+    renderAll();
+    toast("Inserted an eight-pose "+kind+" IK guide. It is a motion reference, not finished character artwork.");
+    return true;
+  }
 
   function addFrame(duplicate=false){if(playing)stopPlayback();normalizeFrameSelection();if(project.frames.length>=MAX_FRAMES){toast("This project is limited to "+MAX_FRAMES+" frames in this version");return false;}if(typeof dismissQuickstart==="function")dismissQuickstart();snapshot();const current=project.frames[currentFrame];let next;if(duplicate)next=clone(current);else next=emptyFrame(current.layers);project.frames.splice(currentFrame+1,0,next);currentFrame++;selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);markDirty();renderAll();toast(duplicate?"Frame duplicated":"Blank frame added");return true;}
   function moveFrame(from,to){if(playing)stopPlayback();normalizeFrameSelection();if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=project.frames.length||to>=project.frames.length||from===to)return false;snapshot();const [frame]=project.frames.splice(from,1);project.frames.splice(to,0,frame);currentFrame=to;selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);markDirty(false,false);renderAll();toast(`Frame moved to position ${to+1}`);return true;}
-  function clearActiveLayer(){const layer=layerNow();if(!layer){return;}if(layer.locked){toast("This layer is locked");return;}if(!layer.strokes.length){toast("Active layer is already empty");return;}snapshot();layer.strokes=[];invalidateLayerBitmap(layer);setSelection([]);markDirty();renderAll();toast(`Cleared "${layer.name}" on frame ${currentFrame+1}`,{undo:true});}
+  function clearActiveLayer(){const layer=layerNow();if(!layer){return;}if(layer.locked){toast("This layer is locked");return;}if(!layer.strokes.length&&!layer.rasterCelId){toast("Active layer is already empty");return;}snapshot();layer.strokes=[];layer.rasterCelId=null;invalidateLayerBitmap(layer);setSelection([]);markDirty();renderAll();toast(`Cleared "${layer.name}" on frame ${currentFrame+1}`,{undo:true});}
   function deleteFrame(){if(playing)stopPlayback();normalizeFrameSelection();if(project.frames.length===1){snapshot();for(const layer of project.frames[0].layers)invalidateLayerBitmap(layer);project.frames[0]=emptyFrame(project.frames[0].layers);selectedFrameIndices=new Set([0]);lastSelectedFrame=0;markDirty();renderAll();toast("Frame cleared",{undo:true});return;}snapshot();const removedFrame=project.frames[currentFrame];invalidateFrameThumbnail(removedFrame);for(const layer of removedFrame.layers)invalidateLayerBitmap(layer);project.frames.splice(currentFrame,1);currentFrame=Math.min(currentFrame,project.frames.length-1);selectedFrameIndices=new Set([currentFrame]);lastSelectedFrame=currentFrame;setSelection([]);markDirty();renderAll();toast("Frame deleted",{undo:true});}
   function addLayer(){const nextLayerCount=project.frames[0].layers.length+1;if(nextLayerCount>MAX_LAYERS_PER_FRAME||project.frames.length*nextLayerCount>MAX_FRAME_LAYER_CELLS){toast("Layer limit reached for this project size");return false;}snapshot();const id=makeId("layer");const name=`Layer ${project.frames[0].layers.length+1}`;const groupId=layerNow()?.groupId||null;for(const frame of project.frames){const layer=emptyLayer(name,id);layer.groupId=groupId;frame.layers.push(layer);}selectedLayerId=id;setSelection([]);markDirty(true);renderAll();toast("Layer added");return true;}
   function duplicateLayer(){
@@ -2123,7 +2297,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     const bottom=layers[index-1];
     const allFramesVectorSafe=project.frames.every(frame=>{
       const at=frame.layers[index],below=frame.layers[index-1];
-      return at&&below&&(at.blendMode||"source-over")==="source-over"&&(below.blendMode||"source-over")==="source-over"&&(at.opacity??1)===1&&(below.opacity??1)===1&&at.visible===below.visible&&at.groupId===below.groupId&&!at.clipToBelow&&(!at.fx||(!at.fx.blurPx&&(at.fx.brightness??100)===100))&&(!below.fx||(!below.fx.blurPx&&(below.fx.brightness??100)===100))&&![...at.strokes,...below.strokes].some(st=>st.tool==="eraser");
+      return at&&below&&(at.blendMode||"source-over")==="source-over"&&(below.blendMode||"source-over")==="source-over"&&(at.opacity??1)===1&&(below.opacity??1)===1&&at.visible===below.visible&&at.groupId===below.groupId&&!at.clipToBelow&&(!at.fx||(!at.fx.blurPx&&(at.fx.brightness??100)===100))&&(!below.fx||(!below.fx.blurPx&&(below.fx.brightness??100)===100))&&!at.rasterCelId&&!below.rasterCelId&&![...at.strokes,...below.strokes].some(st=>st.tool==="eraser");
     });
     snapshot();
     if(allFramesVectorSafe){
@@ -2965,6 +3139,21 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   $("addFrameBtn").onclick=()=>addFrame(false);
   $("duplicateFrameBtn").onclick=()=>selectedFrameIndices.size>1?duplicateSelectedFrames():addFrame(true);
   $("clearFrameBtn").onclick=()=>selectedFrameIndices.size>1?clearLayerOnSelectedFrames():clearActiveLayer();
+  $("holdLayerExposureBtn").onclick=()=>{
+    const active=layerNow();
+    if(!active||active.locked){toast("Choose an unlocked layer to change its held exposure setting");return;}
+    const next=!active.holdOnBlankFrame;
+    snapshot();
+    for(const frame of project.frames){
+      const layer=frame.layers.find(item=>item.id===active.id);
+      if(layer)layer.holdOnBlankFrame=next;
+    }
+    markDirty(true);
+    renderAll();
+    toast(next?"This layer will remain visible on new blank frames":"This layer will be blank on newly inserted frames");
+  };
+  $("insertWalkCycleBtn").onclick=()=>insertLocomotionCycle("walk");
+  $("insertRunCycleBtn").onclick=()=>insertLocomotionCycle("run");
   $("deleteFrameBtn").onclick=()=>selectedFrameIndices.size>1?deleteSelectedFrames():deleteFrame();
   $("moveFrameLeftBtn").onclick=()=>moveFrame(currentFrame,currentFrame-1);$("moveFrameRightBtn").onclick=()=>moveFrame(currentFrame,currentFrame+1);$("addLayerBtn").onclick=addLayer;$("previousFrameBtn").onclick=()=>selectFrame(currentFrame-1);$("nextFrameBtn").onclick=()=>selectFrame(currentFrame+1);
   if($("frameScrubber"))$("frameScrubber").oninput=e=>{const idx=Number(e.target.value);selectFrame(idx);playAudioGrainAtFrame(idx);};
@@ -3832,12 +4021,13 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     const data=normalizeProject(rawObj);validateProject(data);
     projectSessionGeneration++;
     stopPlayback();stopPlaybackAudio();resetAudioRuntime();setViewAngle(0);
-    clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
+    clearLayerBitmapCache();clearReferenceImageCache();clearRasterArtworkImageCache();referenceAssetStore.clear();registerReferenceAssets(data);
     if(data.canvas?.width&&data.canvas?.height&&(data.canvas.width!==W||data.canvas.height!==H))setStageResolution(data.canvas.width,data.canvas.height);
     project=data;currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId=project.frames[0].layers[0].id;selectedReferenceId=null;setSelection([]);
     $("projectName").value=project.name||"Opened project";$("canvasBackground").value=project.canvas.background||"#ffffff";
     undoStack=[];redoStack=[];dirty=false;$("saveStatus").textContent="Project opened";$("saveStatus").classList.remove("unsaved");$("fpsSelect").value=String(project.fps||12);
     persistLocalDraft();renderAll();
+    void hydrateRasterArtworkForProject(project);
     void restoreAudioAssetsForProject(project);
   }
   async function restoreAudioAssetsForProject(targetProject,preferredTrackId=null){
@@ -3922,7 +4112,24 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       audioAssets.push({assetId:asset.assetId,name:asset.name,mimeType:asset.mimeType,size:asset.size,sha256:asset.sha256,path});
       entries.push({name:path,blob:asset.blob});
     }
-    const manifest={format:"animeforge.project-package",version:1,createdAt:new Date().toISOString(),projectFile:"project.json",audioAssets};
+    const artworkAssets=[];
+    const includedArtworkIds=new Set();
+    for(const metadata of packageProject.rasterAssets||[]){
+      if(includedArtworkIds.has(metadata.id))throw new Error("Project contains a duplicate raster artwork asset reference.");
+      includedArtworkIds.add(metadata.id);
+      const asset=await getRasterArtworkAsset(metadata.id);
+      if(!asset)throw new Error("Artwork media \""+metadata.name+"\" is missing from local storage. Re-import it before saving.");
+      if(asset.size!==asset.blob.size||asset.size!==metadata.size||asset.sha256!==metadata.sha256||
+        asset.mimeType!==metadata.mimeType||asset.width!==metadata.width||asset.height!==metadata.height){
+        throw new Error("Artwork media \""+metadata.name+"\" failed its stored metadata check.");
+      }
+      if(await sha256Blob(asset.blob)!==asset.sha256)throw new Error("Artwork media \""+asset.name+"\" failed its SHA-256 integrity check.");
+      const extension=asset.mimeType==="image/webp"?"webp":"png";
+      const path="assets/artwork/"+asset.id+"."+extension;
+      artworkAssets.push({id:asset.id,name:asset.name,mimeType:asset.mimeType,size:asset.size,sha256:asset.sha256,path});
+      entries.push({name:path,blob:asset.blob});
+    }
+    const manifest={format:"animeforge.project-package",version:2,createdAt:new Date().toISOString(),projectFile:"project.json",audioAssets,artworkAssets};
     entries.push({name:"animeforge-manifest.json",blob:new Blob([JSON.stringify(manifest,null,2)],{type:"application/json"})});
     const blob=await createStoredZip(entries,MAX_PROJECT_PACKAGE_BYTES);
     return {blob,missingAudioCount:audioAssets.filter(asset=>asset.missing).length};
@@ -3961,46 +4168,82 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     }
   }
   async function importPortableProject(file){
-    const entries=await readStoredZip(file,MAX_PROJECT_PACKAGE_BYTES,16);
+    const entries=await readStoredZip(file,MAX_PROJECT_PACKAGE_BYTES,4096);
     const manifestBytes=entries.get("animeforge-manifest.json");
     const projectBytes=entries.get("project.json");
     if(!manifestBytes||!projectBytes)throw new Error("AnimeForge package is missing its project manifest or project data.");
     if(projectBytes.byteLength>MAX_PROJECT_FILE_BYTES)throw new Error("Project data exceeds the 32 MiB JSON safety limit.");
     const decoder=new TextDecoder("utf-8",{fatal:true});
     const manifest=JSON.parse(decoder.decode(manifestBytes));
-    if(manifest?.format!=="animeforge.project-package"||manifest.version!==1||manifest.projectFile!=="project.json")throw new Error("This AnimeForge package version is not supported.");
+    if(manifest?.format!=="animeforge.project-package"||![1,2].includes(manifest.version)||manifest.projectFile!=="project.json"){
+      throw new Error("This AnimeForge package version is not supported.");
+    }
     if(!Array.isArray(manifest.audioAssets)||manifest.audioAssets.length>4)throw new Error("The package contains an invalid audio asset list.");
+    const artworkManifest=manifest.version>=2?manifest.artworkAssets:[];
+    if(!Array.isArray(artworkManifest)||artworkManifest.length>MAX_FRAMES)throw new Error("The package contains an invalid raster artwork asset list.");
     const importedProject=normalizeProject(JSON.parse(decoder.decode(projectBytes)));
     validateProject(importedProject);
     const tracks=importedProject.audioTracks||[];
     const trackAssetIds=new Set(tracks.map(track=>track.assetId).filter(Boolean));
-    const restoredAssets=[],knownAssetIds=new Set(),knownPaths=new Set(["project.json","animeforge-manifest.json"]);
+    const restoredAssets=[],knownAudioIds=new Set(),knownArtworkIds=new Set();
+    const knownPaths=new Set(["project.json","animeforge-manifest.json"]);
     for(const item of manifest.audioAssets){
       if(!item||typeof item!=="object")throw new Error("The package contains invalid audio metadata.");
       if(item.path===null){
         if(item.assetId&&(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.assetId)||!trackAssetIds.has(item.assetId)))throw new Error("The package refers to an unknown audio track.");
         continue;
       }
-      if(typeof item.assetId!=="string"||!trackAssetIds.has(item.assetId)||knownAssetIds.has(item.assetId))throw new Error("The package contains an unreferenced or duplicate audio asset.");
+      if(typeof item.assetId!=="string"||!trackAssetIds.has(item.assetId)||knownAudioIds.has(item.assetId))throw new Error("The package contains an unreferenced or duplicate audio asset.");
       if(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.assetId))throw new Error("The package contains an invalid audio asset ID.");
-      const expectedPath=`assets/audio/${item.assetId}.${audioAssetExtension(item.name,item.mimeType)}`;
+      const expectedPath="assets/audio/"+item.assetId+"."+audioAssetExtension(item.name,item.mimeType);
       if(item.path!==expectedPath||knownPaths.has(item.path))throw new Error("The package contains an unsafe or duplicate audio path.");
       const bytes=entries.get(item.path);
       if(!bytes||bytes.byteLength!==item.size||bytes.byteLength<=0||bytes.byteLength>MAX_AUDIO_ASSET_BYTES)throw new Error("An audio file is missing or exceeds its 64 MiB limit.");
       const blob=new Blob([bytes],{type:typeof item.mimeType==="string"?item.mimeType:"application/octet-stream"});
       const checksum=await sha256Blob(blob);
-      if(checksum!==item.sha256)throw new Error(`Audio media "${item.name||item.assetId}" failed its SHA-256 check.`);
+      if(checksum!==item.sha256)throw new Error("Audio media failed its SHA-256 check.");
       const now=new Date().toISOString();
       restoredAssets.push({assetId:item.assetId,name:String(item.name||"audio").slice(0,180),mimeType:blob.type||"application/octet-stream",size:blob.size,sha256:checksum,createdAt:now,updatedAt:now,blob});
-      knownAssetIds.add(item.assetId);knownPaths.add(item.path);
+      knownAudioIds.add(item.assetId);knownPaths.add(item.path);
     }
     for(const track of tracks){
       if(track.assetId&&!manifest.audioAssets.some(item=>item?.assetId===track.assetId))throw new Error("The package omitted audio media metadata for a referenced track.");
     }
+
+    const projectArtwork=new Map((importedProject.rasterAssets||[]).map(asset=>[asset.id,asset]));
+    const restoredArtwork=[];
+    for(const item of artworkManifest){
+      if(!item||typeof item!=="object"||typeof item.id!=="string"||!projectArtwork.has(item.id)||knownArtworkIds.has(item.id)){
+        throw new Error("The package contains an unknown, unreferenced or duplicate raster artwork asset.");
+      }
+      if(!/^[a-zA-Z0-9_-]{1,80}$/.test(item.id))throw new Error("The package contains an invalid raster artwork asset ID.");
+      const metadata=projectArtwork.get(item.id);
+      const expectedExtension=metadata.mimeType==="image/webp"?"webp":"png";
+      const expectedPath="assets/artwork/"+item.id+"."+expectedExtension;
+      if(item.path!==expectedPath||knownPaths.has(item.path))throw new Error("The package contains an unsafe or duplicate artwork path.");
+      if(item.mimeType!==metadata.mimeType||item.size!==metadata.size||item.sha256!==metadata.sha256){
+        throw new Error("The artwork manifest does not match project metadata.");
+      }
+      const bytes=entries.get(item.path);
+      if(!bytes||bytes.byteLength!==item.size||bytes.byteLength<=0||bytes.byteLength>MAX_RASTER_ASSET_BYTES){
+        throw new Error("A raster artwork file is missing or exceeds its 16 MiB limit.");
+      }
+      const blob=new Blob([bytes],{type:item.mimeType});
+      const checksum=await sha256Blob(blob);
+      if(checksum!==item.sha256)throw new Error("Raster artwork failed its SHA-256 integrity check.");
+      const now=new Date().toISOString();
+      restoredArtwork.push({...metadata,createdAt:now,updatedAt:now,blob});
+      knownArtworkIds.add(item.id);knownPaths.add(item.path);
+    }
+    for(const asset of importedProject.rasterAssets||[]){
+      if(!knownArtworkIds.has(asset.id))throw new Error("The package omitted artwork media for a referenced raster asset.");
+    }
     for(const path of entries.keys())if(!knownPaths.has(path))throw new Error("The package contains an unrecognised file: "+path);
     await saveAudioAssets(restoredAssets);
+    await saveRasterArtworkAssets(restoredArtwork);
     loadNormalizedProject(importedProject);
-    toast("Portable project opened. Audio media restoration is being checked.");
+    await hydrateRasterArtworkForProject(importedProject);
+    toast("Portable project opened. Audio and artwork assets were checked.");
   }
   async function openProjectFile(file){
     if(file.size>MAX_PROJECT_PACKAGE_BYTES)throw new Error("Project file exceeds the 256 MiB package limit.");
@@ -4012,6 +4255,179 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     loadNormalizedProject(JSON.parse(raw));
     toast("Legacy JSON project opened. Any audio media not embedded in it must be relinked.");
   }
+  function artworkMimeForFile(file){
+    const extension=String(file?.name||"").split(".").pop()?.toLowerCase();
+    const inferred=extension==="webp"?"image/webp":extension==="png"?"image/png":"";
+    const actual=String(file?.type||"").split(";")[0].toLowerCase();
+    const mime=actual||inferred;
+    if(mime!=="image/png"&&mime!=="image/webp")throw new Error("Only transparent PNG and WebP artwork is supported.");
+    if(inferred&&inferred!==mime)throw new Error("The file extension and image format do not match.");
+    return mime;
+  }
+  async function createRasterArtworkAsset(blob: Blob,name: string,mimeType: string){
+    if(!(blob instanceof Blob)||blob.size<=0||blob.size>MAX_RASTER_ASSET_BYTES){
+      throw new Error("Each artwork image must be between 1 byte and 16 MiB.");
+    }
+    const bitmap=await createImageBitmap(blob);
+    try{
+      if(bitmap.width<1||bitmap.height<1||bitmap.width>3840||bitmap.height>2160||bitmap.width*bitmap.height>8294400){
+        throw new Error("Artwork dimensions must be within 3840×2160 and 8.29 megapixels.");
+      }
+      const record=await createRasterArtworkAssetRecord(
+        new Blob([blob],{type:mimeType}),
+        name,
+        makeId("artwork"),
+        bitmap.width,
+        bitmap.height
+      );
+      const {blob:storedBlob,createdAt,updatedAt,...metadata}=record;
+      return {asset:metadata,record};
+    }finally{bitmap.close?.();}
+  }
+  async function importRasterArtworkSequence(files: File[]){
+    if(!files.length)return;
+    if(playing)stopPlayback();
+    const ordered=sortRasterSequenceFiles(files.map(file=>({
+      name:file.name,type:artworkMimeForFile(file),size:file.size,file
+    })));
+    const heldStill=ordered.length===1;
+    const framesAdded=heldStill?0:ordered.length;
+    const resultingFrameCount=project.frames.length+framesAdded;
+    const layerCount=(project.frames[0]?.layers?.length||0)+1;
+    if(resultingFrameCount>MAX_FRAMES)throw new Error("This import would exceed the 2,000-frame project limit.");
+    if(layerCount>MAX_LAYERS_PER_FRAME||resultingFrameCount*layerCount>MAX_FRAME_LAYER_CELLS){
+      throw new Error("This import would exceed the current frame/layer safety limit.");
+    }
+    const assets: RasterArtworkAsset[]=[];
+    const records=[];
+    let incomingBytes=0;
+    let incomingPixels=0;
+    const existingBytes=(project.rasterAssets||[]).reduce((sum,item)=>sum+(item.size||0),0);
+    const existingPixels=(project.rasterAssets||[]).reduce((sum,item)=>sum+(item.width||0)*(item.height||0),0);
+    for(let i=0;i<ordered.length;i++){
+      const file=ordered[i].file;
+      const created=await createRasterArtworkAsset(file,file.name,ordered[i].type);
+      incomingBytes+=created.record.size;
+      incomingPixels+=created.asset.width*created.asset.height;
+      if(existingBytes+incomingBytes>MAX_PROJECT_RASTER_BYTES){
+        throw new Error("Raster artwork exceeds the 128 MiB project artwork budget.");
+      }
+      if(existingPixels+incomingPixels>MAX_PROJECT_RASTER_PIXELS){
+        throw new Error("Raster artwork exceeds the 80 megapixel decoded project limit.");
+      }
+      assets.push(created.asset);
+      records.push(created.record);
+    }
+    const layerId=makeId("layer");
+    const selectedGroupId=layerNow()?.groupId||null;
+    const nextProject=clone(project);
+    nextProject.rasterAssets=nextProject.rasterAssets||[];
+    nextProject.rasterCels=nextProject.rasterCels||[];
+    nextProject.rasterAssets.push(...assets);
+    const rasterLayer=emptyLayer(heldStill?"Imported Artwork":"AI Artwork Sequence",layerId);
+    rasterLayer.groupId=selectedGroupId;
+    rasterLayer.holdOnBlankFrame=heldStill;
+    for(const frame of nextProject.frames)frame.layers.push(clone(rasterLayer));
+    const makeCel=(asset: RasterArtworkAsset): RasterCel=>{
+      const scale=Math.min(1,W*.9/asset.width,H*.9/asset.height);
+      const drawWidth=Math.max(1,Math.round(asset.width*scale));
+      const drawHeight=Math.max(1,Math.round(asset.height*scale));
+      return {
+        id:makeId("cel"),assetId:asset.id,
+        x:Math.round((W-drawWidth)/2),y:Math.round((H-drawHeight)/2),
+        width:drawWidth,height:drawHeight,opacity:1,
+      };
+    };
+    const insertionIndex=currentFrame;
+    let insertedFrames: AnimationFrame[]=[];
+    if(heldStill){
+      const cel=makeCel(assets[0]);
+      nextProject.rasterCels.push(cel);
+      for(const frame of nextProject.frames){
+        const layer=frame.layers.find(item=>item.id===layerId);
+        if(!layer)throw new Error("Could not create the imported artwork layer.");
+        layer.rasterCelId=cel.id;
+      }
+    }else{
+      const sourceFrame=nextProject.frames[insertionIndex];
+      insertedFrames=assets.map(asset=>{
+        const cel=makeCel(asset);
+        nextProject.rasterCels.push(cel);
+        const frame=clone(sourceFrame);
+        frame.duration=1;
+        const layer=frame.layers.find(item=>item.id===layerId);
+        if(!layer)throw new Error("Could not create the imported artwork layer.");
+        layer.rasterCelId=cel.id;
+        frame.rig=undefined;
+        return frame;
+      });
+      nextProject.frames.splice(insertionIndex,0,...insertedFrames);
+    }
+    validateProject(nextProject);
+    await saveRasterArtworkAssets(records);
+    snapshot();
+    project=nextProject;
+    if(!heldStill)currentFrame=insertionIndex;
+    selectedFrameIndices=heldStill?new Set([currentFrame]):new Set(insertedFrames.map((_,index)=>insertionIndex+index));
+    lastSelectedFrame=currentFrame;
+    selectedLayerId=layerId;
+    setSelection([]);
+    clearRasterArtworkImageCache();
+    markDirty(true);
+    renderAll();
+    await hydrateRasterArtworkForProject(project);
+    toast(heldStill
+      ?"Imported one still artwork cel and held it across every frame"
+      :"Imported "+assets.length+" numbered image frames as reusable raster cels");
+  }
+  async function importArtworkFileSequence(files: File[]){
+    try{await importRasterArtworkSequence(files);}
+    catch(error){toast("Artwork import failed: "+(error?.message||"unknown error"));}
+  }
+  async function importSpriteSheetFile(file: File,grid: string){
+    if(!file)return;
+    try{
+      const mime=artworkMimeForFile(file);
+      if(file.size>MAX_RASTER_ASSET_BYTES)throw new Error("The sprite sheet must be smaller than 16 MiB.");
+      const bitmap=await createImageBitmap(file);
+      try{
+        if(bitmap.width>3840||bitmap.height>2160||bitmap.width*bitmap.height>8294400){
+          throw new Error("Sprite sheet dimensions must be within 3840×2160 and 8.29 megapixels.");
+        }
+        const values=String(grid||"").split(/[,;x\s]+/).filter(Boolean).map(Number);
+        if(values.length<2||values.length>3||!values.every(Number.isInteger))throw new Error("Enter rows, columns and optionally frame count, such as 4,4,12.");
+        const [rows,columns,frameCount=rows*columns]=values;
+        const cells=sliceSpriteSheet(bitmap.width,bitmap.height,rows,columns,frameCount);
+        const files: File[]=[];
+        for(const cell of cells){
+          const canvas=document.createElement("canvas");
+          canvas.width=cell.width;canvas.height=cell.height;
+          const context=canvas.getContext("2d");
+          if(!context)throw new Error("Could not prepare a sprite sheet cell.");
+          context.drawImage(bitmap,cell.x,cell.y,cell.width,cell.height,0,0,cell.width,cell.height);
+          const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not encode a sprite sheet frame.")),"image/png"));
+          if(blob.size>MAX_RASTER_ASSET_BYTES)throw new Error("A sliced sprite frame exceeds the 16 MiB image limit.");
+          files.push(new File([blob],`sprite-frame-${String(cell.index+1).padStart(4,"0")}.png`,{type:"image/png"}));
+          canvas.width=0;canvas.height=0;
+        }
+        await importRasterArtworkSequence(files);
+      }finally{bitmap.close?.();}
+    }catch(error){toast("Sprite sheet import failed: "+(error?.message||"unknown error"));}
+  }
+  $("importArtworkBtn").onclick=()=>$("importArtworkInput").click();
+  $("importArtworkInput").onchange=async event=>{
+    const input=event.target,files=Array.from(input.files||[]);
+    await importArtworkFileSequence(files);
+    input.value="";
+  };
+  $("importSpriteSheetBtn").onclick=()=>$("importSpriteSheetInput").click();
+  $("importSpriteSheetInput").onchange=async event=>{
+    const input=event.target,file=input.files?.[0];
+    if(!file){input.value="";return;}
+    const grid=await promptDialog("Sprite sheet grid","4,4,16","Slice & Import");
+    if(grid)await importSpriteSheetFile(file,grid);
+    input.value="";
+  };
   $("projectName").oninput=()=>{project.name=$("projectName").value;markDirty();};
   $("saveProjectBtn").onclick=()=>{void saveProject();};$("openProjectBtn").onclick=()=>$("openProjectInput").click();
   $("openProjectInput").onchange=async e=>{const input=e.target,file=input.files?.[0];if(!file)return;try{if(!await confirmProjectReplacement("Discard edits & open file"))return;await openProjectFile(file);appNavigation?.showStudio();}catch(err){toast("Could not open project: "+(err?.message||"unknown error"));}finally{input.value="";}};
@@ -4023,6 +4439,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     btn.disabled=true;
     btn.textContent="Preparing WebM…";
     try{
+      await preloadRasterArtworkForProject();
       const tracksToMix=project.audioTracks?.length
         ?project.audioTracks
         :(project.audio?[project.audio]:[]);
@@ -4109,6 +4526,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
     const hasAudioTracks=audioSchedule.length>0&&masterVol>0;
     try{
+      await preloadRasterArtworkForProject();
       // Prefer zero-rate capture with explicit requestFrame() calls. This lets
       // each video frame use the same audio-clock-paced schedule below instead
       // of allowing the browser's fixed-rate capture throttle to drop a late
@@ -4304,6 +4722,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     btn.disabled=true;
     btn.textContent="Encoding MP4…";
     try{
+      await preloadRasterArtworkForProject();
       const audioInputs=[];
       const tracks=project.audioTracks?.length?project.audioTracks:(project.audio?[project.audio]:[]);
       const masterVol=Math.max(0,Math.min(1,Number($("audioVolume")?.value??85)/100));
@@ -4352,7 +4771,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   if($("exportMp4Btn"))$("exportMp4Btn").onclick=exportMp4;
   $("sampleProjectBtn").onclick=async()=>{
     if(!await confirmProjectReplacement("Discard edits & open sample"))return;
-    dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;projectSessionGeneration++;clearLayerBitmapCache();clearReferenceImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
+    dismissQuickstart();stopPlayback();stopPlaybackAudio();resetAudioRuntime();soloLayerId=null;loopStart=null;loopEnd=null;projectSessionGeneration++;clearLayerBitmapCache();clearReferenceImageCache();clearRasterArtworkImageCache();referenceAssetStore.clear();project=makeStarterAnimation();currentFrame=0;selectedFrameIndices=new Set([0]);lastSelectedFrame=0;selectedLayerId="layer-2";selectedReferenceId=null;setSelection([]);undoStack=[];redoStack=[];dirty=false;
     try{localStorage.removeItem(RECOVERY_KEY);localStorage.removeItem(RECOVERY_STATUS_KEY);}catch(_){}
     autosaveWarningShown=false;$("projectName").value=project.name;$("canvasBackground").value=project.canvas.background;$("fpsSelect").value=String(project.fps);$("saveStatus").textContent="Sample ready";$("saveStatus").classList.remove("unsaved");renderAll();toast("Editable sample ready · press Play");appNavigation?.showStudio();
   };
@@ -4366,6 +4785,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       if(!ctx)throw new Error("Could not create temporary export canvas.");
       for(let i=0;i<project.frames.length;i++){
         btn.textContent="PNG "+(i+1)+"/"+project.frames.length;
+        await preloadRasterArtworkForFrame(i);
         drawFrameInto(ctx,i,1,true,true,false,true);
         const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not encode frame "+(i+1))),"image/png"));
         totalBytes+=blob.size;if(totalBytes>192*1024*1024)throw new Error("PNG sequence is over the 192 MiB safety limit; export a shorter section.");
@@ -4397,6 +4817,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       const gifFrames=[];
       for(let i=0;i<project.frames.length;i++){
         btn.textContent="GIF "+(i+1)+"/"+project.frames.length;
+        await preloadRasterArtworkForFrame(i);
         drawFrameInto(srcCtx,i,1,true,true,false,true);
         outCtx.clearRect(0,0,gw,gh);
         outCtx.drawImage(srcCanvas,0,0,W,H,0,0,gw,gh);
@@ -4427,8 +4848,19 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     btn.disabled=true;
     try{
       const entries=[];
+      const rasterAssetPaths={};
+      for(const metadata of project.rasterAssets||[]){
+        const asset=await getRasterArtworkAsset(metadata.id);
+        if(!asset||asset.size!==metadata.size||asset.sha256!==metadata.sha256||await sha256Blob(asset.blob)!==asset.sha256){
+          throw new Error("Missing or damaged raster artwork media: "+metadata.name);
+        }
+        const extension=asset.mimeType==="image/webp"?"webp":"png";
+        const path="assets/artwork/"+asset.id+"."+extension;
+        rasterAssetPaths[asset.id]="../"+path;
+        entries.push({name:path,blob:asset.blob});
+      }
       project.frames.forEach((f,idx)=>{
-        const svg=buildFrameSvg(f,W,H,project.canvas.background||"#ffffff");
+        const svg=buildFrameSvg(f,W,H,project.canvas.background||"#ffffff",project.rasterCels||[],rasterAssetPaths);
         entries.push({name:`svg/frame-${String(idx+1).padStart(4,"0")}.svg`,blob:new Blob([svg],{type:"image/svg+xml"})});
       });
       entries.push({name:"animeforge-svg-sequence.json",blob:new Blob([JSON.stringify({format:"animeforge-svg-sequence",width:W,height:H,fps:project.fps,frameCount:project.frames.length},null,2)],{type:"application/json"})});
@@ -4451,6 +4883,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       const atlasFrames=[];
       for(let i=0;i<n;i++){
         const col=i%cols,row=Math.floor(i/cols),ox=col*W,oy=row*H;
+        await preloadRasterArtworkForFrame(i);
         ctx.save();ctx.beginPath();ctx.rect(ox,oy,W,H);ctx.clip();ctx.translate(ox,oy);
         drawFrameInto(ctx,i,1,true,true,false,true);
         ctx.restore();
@@ -4467,8 +4900,76 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     }catch(err){toast("Sprite sheet export stopped: "+err.message);}
     finally{btn.disabled=false;}
   }
+  async function exportContactSheets(){
+    const btn=$("exportContactSheetBtn");
+    if(!btn)return;
+    if(playing)stopPlayback();
+    btn.disabled=true;
+    const originalText=btn.textContent;
+    btn.textContent="Preparing sheets…";
+    try{
+      await hydrateRasterArtworkForProject(project);
+      const entries=[];
+      const pageSize=60;
+      const pageCount=Math.ceil(project.frames.length/pageSize);
+      for(let page=0;page<pageCount;page++){
+        const first=page*pageSize;
+        const frameIndices=Array.from({length:Math.min(pageSize,project.frames.length-first)},(_,offset)=>first+offset);
+        const layout=createContactSheetLayout(frameIndices.length,240,135,4,16,28);
+        if(layout.width>8192||layout.height>8192||layout.width*layout.height>32000000){
+          throw new Error("Contact sheet page exceeds the safe image size.");
+        }
+        const canvas=document.createElement("canvas");
+        canvas.width=layout.width;canvas.height=layout.height;
+        const context=canvas.getContext("2d");
+        if(!context)throw new Error("Could not create a contact sheet canvas.");
+        context.fillStyle="#111827";context.fillRect(0,0,canvas.width,canvas.height);
+        for(let offset=0;offset<frameIndices.length;offset++){
+          const frameIndex=frameIndices[offset];
+          const column=offset%layout.columns;
+          const row=Math.floor(offset/layout.columns);
+          const x=layout.gap+column*(layout.cellWidth+layout.gap);
+          const y=layout.gap+row*(layout.cellHeight+layout.headerHeight+layout.gap);
+          const frame=project.frames[frameIndex];
+          await preloadRasterArtworkForFrame(frameIndex);
+          context.fillStyle="#202b3a";
+          context.fillRect(x,y,layout.cellWidth,layout.headerHeight);
+          context.fillStyle="#f4f7fb";
+          context.font="600 12px sans-serif";
+          context.textBaseline="middle";
+          context.fillText("Frame "+(frameIndex+1)+" · "+(frame.duration||1)+"f",x+8,y+layout.headerHeight/2);
+          context.save();
+          context.translate(x,y+layout.headerHeight);
+          context.scale(layout.cellWidth/W,layout.cellHeight/H);
+          drawFrameInto(context,frameIndex,1,true,true,false,true);
+          context.restore();
+        }
+        const pngBlob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not encode the contact sheet.")),"image/png"));
+        entries.push({name:"contact-sheets/page-"+String(page+1).padStart(3,"0")+".png",blob:pngBlob});
+        canvas.width=0;canvas.height=0;
+        btn.textContent="Prepared "+(page+1)+" / "+pageCount;
+      }
+      entries.push({name:"contact-sheets/manifest.json",blob:new Blob([JSON.stringify({
+        format:"animeforge-contact-sheets",
+        project:project.name,
+        fps:project.fps,
+        frameCount:project.frames.length,
+        framesPerPage:pageSize,
+        pages:pageCount,
+      },null,2)],{type:"application/json"})});
+      const archive=await buildStoredZip(entries);
+      downloadBlob(archive,fileSafeName(project.name)+"-contact-sheets.zip");
+      toast("Exported "+project.frames.length+" frames across "+pageCount+" visual inspection sheet"+(pageCount===1?"":"s"));
+    }catch(error){
+      toast("Contact sheet export failed: "+(error?.message||"unknown error"));
+    }finally{
+      btn.disabled=false;
+      btn.textContent=originalText;
+    }
+  }
   if($("exportSvgSeqBtn"))$("exportSvgSeqBtn").onclick=exportSvgSequence;
   if($("exportSpriteBtn"))$("exportSpriteBtn").onclick=exportSpriteSheet;
+  if($("exportContactSheetBtn"))$("exportContactSheetBtn").onclick=exportContactSheets;
 
   function connectCollab(roomId, artistName){
     disconnectCollab(true);

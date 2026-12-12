@@ -11,6 +11,7 @@ import type {
   LayerBlendMode,
   StudioProjectDocument,
 } from "./project";
+import { validateRasterArtworkAsset, validateRasterCel, MAX_PROJECT_RASTER_BYTES, MAX_PROJECT_RASTER_PIXELS } from "./rasterAnimation";
 import type {
   StrokeBrushStyle,
   StrokeFillType,
@@ -65,6 +66,51 @@ export function validateStudioProject(data: StudioProjectDocument): true {
   }
   if (data.references !== undefined && (!Array.isArray(data.references) || data.references.length > 8)) {
     throw new Error("Project can contain at most 8 reference images.");
+  }
+
+  const groupIds = new Set((data.groups || []).map((group) => group.id));
+  for (const group of data.groups || []) {
+    const transform = group.transform;
+    if (transform !== undefined && (
+      ![transform.x, transform.y, transform.scaleX, transform.scaleY, transform.rotationDeg].every(Number.isFinite) ||
+      transform.scaleX <= 0 || transform.scaleY <= 0 ||
+      Math.abs(transform.x) > 100000 || Math.abs(transform.y) > 100000
+    )) {
+      throw new Error("A layer group has an invalid transform.");
+    }
+  }
+
+  const rasterAssets = data.rasterAssets || [];
+  const rasterCels = data.rasterCels || [];
+  if (!Array.isArray(rasterAssets) || rasterAssets.length > MAX_FRAMES) {
+    throw new Error("Project has an invalid raster artwork asset list.");
+  }
+  if (!Array.isArray(rasterCels) || rasterCels.length > MAX_FRAMES * 4) {
+    throw new Error("Project has an invalid raster cel list.");
+  }
+  const rasterAssetIds = new Set<string>();
+  let rasterBytes = 0;
+  let rasterPixels = 0;
+  for (const asset of rasterAssets) {
+    if (!validateRasterArtworkAsset(asset) || rasterAssetIds.has(asset.id)) {
+      throw new Error("A raster artwork asset is invalid or duplicated.");
+    }
+    rasterAssetIds.add(asset.id);
+    rasterBytes += asset.size;
+    rasterPixels += asset.width * asset.height;
+    if (rasterBytes > MAX_PROJECT_RASTER_BYTES) {
+      throw new Error("Raster artwork exceeds the 128 MiB project storage limit.");
+    }
+    if (rasterPixels > MAX_PROJECT_RASTER_PIXELS) {
+      throw new Error("Raster artwork exceeds the 80 megapixel decoded project limit.");
+    }
+  }
+  const rasterCelIds = new Set<string>();
+  for (const cel of rasterCels) {
+    if (!validateRasterCel(cel, rasterAssetIds) || rasterCelIds.has(cel.id)) {
+      throw new Error("A raster cel is invalid, duplicated or references missing artwork.");
+    }
+    rasterCelIds.add(cel.id);
   }
 
   let referenceBytes = 0;
@@ -184,7 +230,23 @@ export function validateStudioProject(data: StudioProjectDocument): true {
     }
     expectedLayerIds = layerIds;
 
+    if (frame.groupTransforms !== undefined && (
+      !frame.groupTransforms || typeof frame.groupTransforms !== "object" || Array.isArray(frame.groupTransforms)
+    )) {
+      throw new Error("Frame group transforms are invalid.");
+    }
+    for (const [groupId, transform] of Object.entries(frame.groupTransforms || {})) {
+      if (!groupIds.has(groupId) || !transform || ![
+        transform.x, transform.y, transform.scaleX, transform.scaleY, transform.rotationDeg,
+      ].every(Number.isFinite) || transform.scaleX <= 0 || transform.scaleY <= 0) {
+        throw new Error("A frame contains an invalid character group transform.");
+      }
+    }
+
     for (const layer of frame.layers) {
+      if (layer.rasterCelId !== undefined && layer.rasterCelId !== null && !rasterCelIds.has(layer.rasterCelId)) {
+        throw new Error("A layer references a missing raster cel.");
+      }
       if (layer.blendMode !== undefined && !blendModes.has(layer.blendMode)) {
         throw new Error("Layer has an unsupported blend mode.");
       }
@@ -196,6 +258,9 @@ export function validateStudioProject(data: StudioProjectDocument): true {
       }
       if (layer.locked !== undefined && typeof layer.locked !== "boolean") {
         throw new Error("Layer lock state must be boolean.");
+      }
+      if (layer.holdOnBlankFrame !== undefined && typeof layer.holdOnBlankFrame !== "boolean") {
+        throw new Error("Layer held exposure setting must be boolean.");
       }
       if (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1) {
         throw new Error("Layer opacity must be between 0 and 1.");

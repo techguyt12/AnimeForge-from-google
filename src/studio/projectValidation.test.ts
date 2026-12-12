@@ -312,6 +312,77 @@ const invalidCases: Array<{
 test("validator accepts a well-formed Studio project", () => {
   assert.equal(validateStudioProject(validProject()), true);
 });
+test("validator accepts valid reusable raster artwork and held cels", () => {
+  const project = validProject();
+  project.rasterAssets = [{
+    id: "asset-1",
+    name: "background.webp",
+    mimeType: "image/webp",
+    width: 960,
+    height: 540,
+    size: 1024,
+    sha256: "a".repeat(64),
+  }];
+  project.rasterCels = [{
+    id: "cel-1",
+    assetId: "asset-1",
+    x: 0,
+    y: 0,
+    width: 960,
+    height: 540,
+    opacity: 1,
+  }];
+  project.frames[0].layers[0].rasterCelId = "cel-1";
+  project.frames[0].layers[0].holdOnBlankFrame = true;
+  assert.equal(validateStudioProject(project), true);
+});
+
+test("validator rejects a layer reference to a missing raster cel", () => {
+  const project = validProject();
+  project.frames[0].layers[0].rasterCelId = "missing-cel";
+  assert.throws(() => validateStudioProject(project), /references a missing raster cel/);
+});
+
+test("validator rejects malformed raster asset hashes and excessive decoded pixels", () => {
+  const project = validProject();
+  project.rasterAssets = [{
+    id: "asset-1", name: "background.png", mimeType: "image/png",
+    width: 3840, height: 2160, size: 100, sha256: "not-a-hash",
+  }];
+  assert.throws(() => validateStudioProject(project), /raster artwork asset is invalid/);
+
+  project.rasterAssets = Array.from({ length: 10 }, (_, index) => ({
+    id: "asset-" + index, name: "background-" + index + ".png", mimeType: "image/png" as const,
+    width: 3840, height: 2160, size: 100, sha256: String(index).padStart(64, "a"),
+  }));
+  assert.throws(() => validateStudioProject(project), /80 megapixel decoded project limit/);
+});
+
+test("validator rejects character group transforms that reference unknown groups", () => {
+  const project = validProject();
+  project.frames[0].groupTransforms = {
+    "missing-group": { x: 12, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0 },
+  };
+  assert.throws(() => validateStudioProject(project), /invalid character group transform/);
+});
+
+test("validator accepts bounded character root motion and held blank-frame settings", () => {
+  const project = validProject();
+  project.groups = [{
+    id: "character",
+    name: "Character",
+    visible: true,
+    collapsed: false,
+    parentId: null,
+    transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0 },
+  }];
+  project.frames[0].groupTransforms = {
+    character: { x: 120, y: 0, scaleX: 1.1, scaleY: 1.1, rotationDeg: 3, easing: "ease-in-out" },
+  };
+  project.frames[0].layers[0].holdOnBlankFrame = true;
+  assert.equal(validateStudioProject(project), true);
+});
+
 
 for (const invalidCase of invalidCases) {
   test(`validator rejects ${invalidCase.name}`, () => {

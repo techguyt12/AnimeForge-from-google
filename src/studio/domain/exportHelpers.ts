@@ -1,5 +1,6 @@
 import { solveTwoBoneIK } from "./animation";
 import { RigPose, StudioStroke } from "./constants";
+import type { RasterCel } from "./project";
 
 export function fileSafeName(name: string): string {
   return (
@@ -44,12 +45,15 @@ export function buildFrameSvg(
       visible: boolean;
       opacity: number;
       strokes: StudioStroke[];
+      rasterCelId?: string | null;
     }>;
     rig?: RigPose;
   },
   width: number,
   height: number,
-  background: string
+  background: string,
+  rasterCels: readonly RasterCel[] = [],
+  rasterAssetPaths: Readonly<Record<string, string>> = {}
 ): string {
   const lines: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
@@ -59,6 +63,19 @@ export function buildFrameSvg(
   for (const layer of frame.layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
     lines.push(`<g opacity="${layer.opacity.toFixed(2)}">`);
+    const cel = layer.rasterCelId
+      ? rasterCels.find((candidate) => candidate.id === layer.rasterCelId)
+      : undefined;
+    const artworkPath = cel ? rasterAssetPaths[cel.assetId] : undefined;
+    if (cel && artworkPath) {
+      const flipTransforms: string[] = [];
+      if (cel.flipX) flipTransforms.push(`translate(${(cel.x * 2 + cel.width).toFixed(2)} 0) scale(-1 1)`);
+      if (cel.flipY) flipTransforms.push(`translate(0 ${(cel.y * 2 + cel.height).toFixed(2)}) scale(1 -1)`);
+      const transform = flipTransforms.length ? ` transform="${flipTransforms.join(" ")}"` : "";
+      lines.push(
+        `<image href="${escapeXml(artworkPath)}" x="${cel.x.toFixed(2)}" y="${cel.y.toFixed(2)}" width="${cel.width.toFixed(2)}" height="${cel.height.toFixed(2)}" opacity="${Math.max(0, Math.min(1, cel.opacity)).toFixed(3)}" preserveAspectRatio="none"${transform}/>`
+      );
+    }
     for (const s of layer.strokes) {
       if (s.tool === "eraser" || s.tool === "fill" || !s.points?.length) continue;
       const strokeColor = escapeXml(s.color || "#202832");

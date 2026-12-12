@@ -66,6 +66,7 @@ test("normalizer applies legacy defaults without replacing the project object", 
     groupId: null,
     fx: { blurPx: 0, brightness: 100 },
     strokes: [],
+    holdOnBlankFrame: false,
   });
   assert.deepEqual(normalized.audioTracks, []);
   assert.equal(normalized.audio, null);
@@ -150,4 +151,25 @@ test("normalizer replaces malformed optional collections with empty arrays", () 
 
   assert.deepEqual(normalized.groups, []);
   assert.deepEqual(normalized.references, []);
+});
+
+
+test("version 1 projects migrate without losing existing frames, strokes, audio and references", () => {
+  const raw = legacyProject();
+  raw.schema_version = 1;
+  raw.frames[0].layers[0].strokes = [{
+    tool: "pencil",
+    color: "#123456",
+    size: 4,
+    points: [{ x: 15, y: 25, pressure: 0.7 }],
+  }];
+  const normalized = normalizeStudioProject(raw, () => "unused");
+
+  assert.equal(normalized.schema_version, 2);
+  assert.deepEqual(normalized.rasterAssets, []);
+  assert.deepEqual(normalized.rasterCels, []);
+  assert.deepEqual(normalized.frames[0].groupTransforms, {});
+  assert.equal(normalized.frames[0].layers[0].holdOnBlankFrame, false);
+  assert.deepEqual(normalized.frames[0].layers[0].strokes, raw.frames[0].layers[0].strokes);
+  assert.equal(normalized.references[0].name, "Pose guide");
 });

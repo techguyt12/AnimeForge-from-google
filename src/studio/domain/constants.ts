@@ -1,7 +1,7 @@
 export const CANVAS_WIDTH = 960;
 export const CANVAS_HEIGHT = 540;
 export const PROJECT_SCHEMA = "animeforge.drawing-project";
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 export const MAX_FRAMES = 2000;
 export const MAX_PROJECT_FILE_BYTES = 32 * 1024 * 1024;
 export const MAX_LAYERS_PER_FRAME = 200;

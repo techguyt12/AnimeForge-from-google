@@ -4,6 +4,7 @@ import type {
   RigPose,
   StudioStroke,
   VisemeShape,
+  EasingMode,
 } from "./constants";
 
 export type LayerBlendMode =
@@ -18,6 +19,37 @@ export interface ProjectCanvas {
   width: number;
   height: number;
   background?: string;
+}
+
+export interface RasterArtworkAsset {
+  id: string;
+  name: string;
+  mimeType: "image/png" | "image/webp";
+  width: number;
+  height: number;
+  size: number;
+  sha256: string;
+}
+
+export interface RasterCel {
+  id: string;
+  assetId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity: number;
+  flipX?: boolean;
+  flipY?: boolean;
+}
+
+export interface LayerGroupTransform {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+  easing?: EasingMode;
 }
 
 export interface LayerEffects {
@@ -37,6 +69,10 @@ export interface StudioLayer {
   groupId: string | null;
   fx: LayerEffects;
   strokes: StudioStroke[];
+  /** References a shared project cel; multiple frames may hold the same cel. */
+  rasterCelId?: string | null;
+  /** Preserve this layer when inserting a new blank animation frame. */
+  holdOnBlankFrame?: boolean;
 }
 
 export interface AnimationFrame {
@@ -45,6 +81,8 @@ export interface AnimationFrame {
   layers: StudioLayer[];
   camera?: CameraState;
   rig?: RigPose;
+  /** Per-frame transform keys for character/background layer groups. */
+  groupTransforms?: Record<string, LayerGroupTransform>;
 }
 
 export type StudioLayerInput = Omit<
@@ -80,6 +118,7 @@ export interface LayerGroup {
   visible: boolean;
   collapsed: boolean;
   parentId: string | null;
+  transform?: LayerGroupTransform;
 }
 
 export interface ReferenceImage {
@@ -102,13 +141,15 @@ export type ReferenceImageMetadata = Omit<ReferenceImage, "dataUrl">;
 
 export interface StudioProjectDocument {
   schema: "animeforge.drawing-project";
-  schema_version: 1;
+  schema_version: 2;
   project_id: string;
   name?: string;
   canvas: ProjectCanvas;
   fps: number;
   groups: LayerGroup[];
   references: ReferenceImage[];
+  rasterAssets?: RasterArtworkAsset[];
+  rasterCels?: RasterCel[];
   audio: AudioTrackItem | null;
   audioTracks: AudioTrackItem[];
   frames: AnimationFrame[];
@@ -131,6 +172,7 @@ export type ReferenceImageInput = Pick<
  */
 export type StudioProjectInput = Omit<
   StudioProjectDocument,
+  | "schema_version"
   | "project_id"
   | "groups"
   | "references"
@@ -138,7 +180,10 @@ export type StudioProjectInput = Omit<
   | "audioTracks"
   | "frames"
 > & {
+  schema_version?: 1 | 2;
   project_id?: string;
+  rasterAssets?: RasterArtworkAsset[];
+  rasterCels?: RasterCel[];
   groups?: LayerGroupInput[];
   references?: ReferenceImageInput[];
   audio?: Partial<AudioTrackItem> | null;

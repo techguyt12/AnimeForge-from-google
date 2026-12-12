@@ -50,3 +50,15 @@ test("stored ZIP reader rejects compressed entries it does not support", async (
   view.setUint16(central + 10, 8, true);
   await assert.rejects(() => readStoredZip(new Blob([bytes])), /unsupported or invalid ZIP entry/);
 });
+
+
+test("portable package preserves transparent raster artwork bytes", async () => {
+  const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2, 3, 4, 5]);
+  const archive = await createStoredZip([
+    { name: "project.json", blob: new Blob([JSON.stringify({ schema_version: 2, rasterAssets: [{ id: "art-1" }] })]) },
+    { name: "assets/artwork/art-1.png", blob: new Blob([png], { type: "image/png" }) },
+  ]);
+  const entries = await readStoredZip(archive);
+  assert.deepEqual([...entries.get("assets/artwork/art-1.png")!], [...png]);
+  assert.equal(entries.has("project.json"), true);
+});

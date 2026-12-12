@@ -1,5 +1,6 @@
 import { normalizeAudioTracks } from "./audioAnalysis";
 import type { StudioProjectDocument, StudioProjectInput } from "./project";
+import { PROJECT_VERSION } from "./constants";
 
 /**
  * Apply the defaults historically applied by the Studio before validating a
@@ -13,6 +14,14 @@ export function normalizeStudioProject(
   makeId: (prefix: string) => string
 ): StudioProjectDocument {
   const data = rawData as StudioProjectInput;
+
+  if (data.schema_version !== undefined && data.schema_version !== 1 && data.schema_version !== PROJECT_VERSION) {
+    throw new Error("This AnimeForge project version cannot be migrated by this Studio build.");
+  }
+  // Version 1 projects migrate in memory without changing existing vector data.
+  data.schema_version = PROJECT_VERSION;
+  if (!Array.isArray(data.rasterAssets)) data.rasterAssets = [];
+  if (!Array.isArray(data.rasterCels)) data.rasterCels = [];
 
   if (data.project_id === undefined) data.project_id = makeId("project");
   if (!Array.isArray(data.groups)) data.groups = [];
@@ -42,6 +51,7 @@ export function normalizeStudioProject(
   }
 
   for (const frame of data.frames || []) {
+    if (frame.groupTransforms === undefined) frame.groupTransforms = {};
     if (!frame.viseme) frame.viseme = "rest";
     for (const layer of frame.layers || []) {
       if (typeof layer.locked !== "boolean") layer.locked = false;
@@ -52,6 +62,7 @@ export function normalizeStudioProject(
       }
       if (!layer.blendMode) layer.blendMode = "source-over";
       if (layer.groupId === undefined) layer.groupId = null;
+      if (typeof layer.holdOnBlankFrame !== "boolean") layer.holdOnBlankFrame = false;
       if (!Number.isFinite(layer.opacity)) layer.opacity = 1;
     }
   }

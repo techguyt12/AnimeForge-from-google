@@ -12,3 +12,5 @@ export * from "./domain/projectHistory";
 export * from "./domain/projectRecovery";
 export * from "./domain/projectLibrary";
 export * from "./domain/audioAsset";
+
+export * from "./domain/rasterAnimation";

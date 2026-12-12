@@ -8,7 +8,7 @@ import {
 function validRecord(): LibraryProjectRecord {
   return {
     schema: "animeforge.drawing-project",
-    schema_version: 1,
+    schema_version: 2,
     project_id: "project-library-1",
     name: "My Animation",
     canvas: { width: 1280, height: 720, background: "#ffffff" },
