@@ -1073,7 +1073,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     const widths=project.frames.map(timelineFrameWidth);
     const columns=widths.map(width=>width+"px").join(" ");
     strip.setAttribute("role","grid");
-    strip.setAttribute("aria-rowcount",String(layers.length+1));
+    strip.setAttribute("aria-rowcount",String(layers.length+1+(project.audioTracks||[]).length));
     strip.setAttribute("aria-colcount",String(project.frames.length+1));
 
     const hasLoopRange=loopStart!==null||loopEnd!==null;
@@ -1450,7 +1450,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
             markDirty(false,false);
             drawAudioWaveform();
             updateUndoButtons();
-            toast("Placed "+(track.name||"audio clip")+" at frame "+Math.max(1,Math.round(track.offsetFrames||0)+1);
+            toast("Placed "+(track.name||"audio clip")+" at frame "+Math.max(1,Math.round(track.offsetFrames||0)+1));
           }
         };
         clip.addEventListener("pointerup",finishClipDrag);
@@ -3444,7 +3444,6 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     syncLoadedAudioBuffer();
     syncLegacyAudio();
     if(!audioStripOpen)toggleAudioStrip(true);
-    syncLegacyAudio();
     markDirty(false,false);
     drawAudioWaveform();
     renderFramesStrip();
@@ -3821,7 +3820,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     if(e.ctrlKey||e.metaKey){
       e.preventDefault();
       autoFitZoom=false;
-      updateZoom(zoom+(e.deltaY<0?15:-15));
+      updateZoom(zoom+(e.deltaY<0?15:-15),e.clientX,e.clientY);
     }
   },{passive:false});
   function validateProject(data: StudioProjectDocument): true {
