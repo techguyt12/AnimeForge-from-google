@@ -232,6 +232,9 @@ test("Pan tool moves the document view camera without changing artwork and Fit P
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?autostart=1");
 
+  await page.locator('.toolbar [data-tool="pan"]').click();
+
+  // Tool selection can change contextual Inspector content; take the camera baseline afterwards.
   const before = await page.locator("#canvasWrap").boundingBox();
   expect(before).not.toBeNull();
   const projectBefore = await page.evaluate(() => {
@@ -246,7 +249,6 @@ test("Pan tool moves the document view camera without changing artwork and Fit P
     });
   });
 
-  await page.locator('.toolbar [data-tool="pan"]').click();
   const startX = before!.x + before!.width / 2;
   const startY = before!.y + before!.height / 2;
   await page.mouse.move(startX, startY);
