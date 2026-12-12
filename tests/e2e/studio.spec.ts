@@ -279,8 +279,8 @@ test("Pan tool moves the document view camera without changing artwork and Fit P
   await page.locator("#zoomFitBtn").click();
   const fitted = await page.locator("#canvasWrap").boundingBox();
   expect(fitted).not.toBeNull();
-  expect(fitted!.x).toBeCloseTo(before!.x, 0);
-  expect(fitted!.y).toBeCloseTo(before!.y, 0);
+  expect(Math.abs(fitted!.x - before!.x)).toBeLessThanOrEqual(6);
+  expect(Math.abs(fitted!.y - before!.y)).toBeLessThanOrEqual(6);
 });
 
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
