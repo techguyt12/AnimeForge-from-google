@@ -134,7 +134,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   let activeTrackId=null, activeAudioSources=[], audioCtx=null, audioMuted=false, loadedAudioBuffer=null;
   let audioStripOpen=false, audioRecorder=null, audioRecorderStream=null, audioRecording=false, audioMicRequestPending=false, audioStripDrag=null, lastAudioGrainAt=0;
   let collabSocket=null, collabRoomId="studio-cut-01", collabArtistName="Artist", collabClientId=null, collabPeers=[], isRemoteUpdate=false, lastCursorSentAt=0;
-  let viewFlipped=false, viewAngleDeg=0, rotateDrag=null, focusMode=false, spaceDown=false, spaceUsedForPan=false, soloLayerId=null;
+  let viewFlipped=false, viewAngleDeg=0, viewPanX=0, viewPanY=0, rotateDrag=null, focusMode=false, spaceDown=false, spaceUsedForPan=false, soloLayerId=null;
   let rulerGuide={mode:"off",cx:CANVAS_WIDTH/2,cy:CANVAS_HEIGHT/2,angleDeg:0,rx:160,ry:95}, rulerDrag=null;
   let lastStrokePointTime=0, textFontSize=28, textFontFamily="sans", textFontWeight="700", inlineTextState=null, wandTolerance=28;
   let onionBefore=1, onionAfter=1, onionOpacity=0.24, onionRigGhost=true;
@@ -1283,6 +1283,221 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       strip.append(row);
     });
 
+    // Audio tracks belong in the frame timeline, not only in the floating Audio panel.
+    const timelineSegments=[];
+    let timelineFrameCursor=0,timelinePixelCursor=0;
+    project.frames.forEach((frame,index)=>{
+      const duration=Math.max(1,Math.round(frame.duration||1));
+      const segmentWidth=widths[index]+4;
+      timelineSegments.push({
+        startFrame:timelineFrameCursor,
+        endFrame:timelineFrameCursor+duration,
+        startPx:timelinePixelCursor,
+        endPx:timelinePixelCursor+segmentWidth,
+        pxPerFrame:segmentWidth/duration
+      });
+      timelineFrameCursor+=duration;
+      timelinePixelCursor+=segmentWidth;
+    });
+    const firstSegment=timelineSegments[0]||{startFrame:0,endFrame:1,startPx:0,endPx:88,pxPerFrame:88};
+    const lastSegment=timelineSegments[timelineSegments.length-1]||firstSegment;
+    const timelinePxForFrame=(frameOffset)=>{
+      const frame=Number(frameOffset)||0;
+      if(frame<firstSegment.startFrame)return firstSegment.startPx+(frame-firstSegment.startFrame)*firstSegment.pxPerFrame;
+      for(const segment of timelineSegments){
+        if(frame<=segment.endFrame)return segment.startPx+(frame-segment.startFrame)*segment.pxPerFrame;
+      }
+      return lastSegment.endPx+(frame-lastSegment.endFrame)*lastSegment.pxPerFrame;
+    };
+    const timelineFrameForPx=(pixelOffset)=>{
+      const px=Number(pixelOffset)||0;
+      if(px<firstSegment.startPx)return firstSegment.startFrame+(px-firstSegment.startPx)/firstSegment.pxPerFrame;
+      for(const segment of timelineSegments){
+        if(px<=segment.endPx)return segment.startFrame+(px-segment.startPx)/segment.pxPerFrame;
+      }
+      return lastSegment.endFrame+(px-lastSegment.endPx)/lastSegment.pxPerFrame;
+    };
+    const projectFrameLength=timelineFrameCursor;
+    const audioTracks=project.audioTracks||[];
+    const audioEnds=audioTracks.map(track=>{
+      const trimStart=Math.max(0,Number(track.trimStartSec)||0);
+      const trimEnd=Math.max(trimStart,Math.min(Number(track.durationSec)||0,Number(track.trimEndSec)||Number(track.durationSec)||0));
+      return (Number(track.offsetFrames)||0)+Math.max(0,trimEnd-trimStart)*project.fps;
+    });
+    const audioTimelineEnd=Math.max(projectFrameLength,...audioEnds,0);
+    const audioContentWidth=Math.max(140,Math.ceil(timelinePxForFrame(audioTimelineEnd+2))+12);
+    audioTracks.forEach((track,trackIndex)=>{
+      const row=document.createElement("div");
+      row.className="timeline-audio-row"+(track.id===activeTrackId?" active-audio-track":"");
+      row.dataset.audioTrackId=track.id;
+      row.setAttribute("role","row");
+      const label=document.createElement("div");
+      label.className="timeline-audio-label"+(track.id===activeTrackId?" active":"");
+      label.title=(track.name||"Audio "+(trackIndex+1))+" · Select track";
+      const mute=document.createElement("button");
+      mute.type="button";
+      mute.className="timeline-audio-mute";
+      mute.textContent=track.muted?"◌":"◖";
+      mute.title=track.muted?"Unmute audio track":"Mute audio track";
+      mute.setAttribute("aria-label",mute.title+" "+(track.name||"Audio track"));
+      mute.setAttribute("aria-pressed",String(Boolean(track.muted)));
+      mute.onclick=event=>{
+        event.stopPropagation();
+        snapshot();
+        track.muted=!track.muted;
+        activeTrackId=track.id;
+        syncLegacyAudio();
+        markDirty(false,false);
+        drawAudioWaveform();
+        renderFramesStrip();
+      };
+      const name=document.createElement("button");
+      name.type="button";
+      name.className="timeline-audio-name";
+      name.textContent=track.name||"Audio "+(trackIndex+1);
+      name.title="Select audio track · edit its timing in the Audio panel";
+      name.onclick=()=>{
+        activeTrackId=track.id;
+        syncLoadedAudioBuffer();
+        drawAudioWaveform();
+        renderFramesStrip();
+      };
+      label.append(mute,name);
+      const content=document.createElement("div");
+      content.className="timeline-audio-content";
+      content.style.width=Math.ceil(audioContentWidth)+"px";
+      const playheadFrame=project.frames.slice(0,currentFrame).reduce((sum,frame)=>sum+Math.max(1,frame.duration||1),0);
+      const playhead=document.createElement("span");
+      playhead.className="timeline-audio-playhead";
+      playhead.style.left=timelinePxForFrame(playheadFrame)+"px";
+      content.append(playhead);
+
+      const durationSec=Math.max(0,(Number(track.trimEndSec??track.durationSec)||0)-(Number(track.trimStartSec)||0));
+      const durationFrames=durationSec*project.fps;
+      if((track.durationSec||0)>0){
+        const startOffset=Number(track.offsetFrames)||0;
+        const clip=document.createElement("button");
+        clip.type="button";
+        clip.className="timeline-audio-clip"+(track.id===activeTrackId?" active":"")+(track.muted?" muted":"")+(missingAudioTrackIds.has(track.id)?" missing":"");
+        clip.dataset.audioTrackId=track.id;
+        clip.dataset.offsetFrames=String(startOffset);
+        clip.setAttribute("aria-label",(track.name||"Audio clip")+" · starts at frame "+Math.max(1,Math.round(startOffset)+1)+" · drag to move");
+        clip.title="Drag to position this audio clip on the animation timeline";
+        clip.style.left=timelinePxForFrame(startOffset)+"px";
+        clip.style.width=Math.max(28,timelinePxForFrame(startOffset+durationFrames)-timelinePxForFrame(startOffset))+"px";
+        const waveform=document.createElement("canvas");
+        waveform.className="timeline-audio-clip-waveform";
+        waveform.width=Math.max(160,Math.min(1200,Math.round(parseFloat(clip.style.width)||160)));
+        waveform.height=26;
+        const waveCtx=waveform.getContext("2d");
+        if(waveCtx){
+          const peaks=track.peaks||[];
+          const barGap=2;
+          const count=Math.min(waveform.width,Math.max(1,peaks.length));
+          waveCtx.clearRect(0,0,waveform.width,waveform.height);
+          for(let x=0;x<count;x++){
+            const peak=Math.max(0,Math.min(1,Number(peaks[Math.floor(x/Math.max(1,count)*peaks.length)]||0)));
+            const barHeight=Math.max(2,peak*(waveform.height-5));
+            waveCtx.fillStyle=track.muted?"rgba(148,163,184,.62)":"rgba(82,226,190,.9)";
+            const px=x*(waveform.width/count);
+            waveCtx.fillRect(px,(waveform.height-barHeight)/2,Math.max(1,waveform.width/count-barGap),barHeight);
+          }
+        }
+        const clipName=document.createElement("span");
+        clipName.className="timeline-audio-clip-name";
+        clipName.textContent=track.name||"Audio";
+        clip.append(waveform,clipName);
+        let clipDrag=null,dragged=false;
+        const updateClipPosition=()=>{
+          const left=timelinePxForFrame(Number(track.offsetFrames)||0);
+          const right=timelinePxForFrame((Number(track.offsetFrames)||0)+durationFrames);
+          clip.style.left=left+"px";
+          clip.style.width=Math.max(28,right-left)+"px";
+          clip.dataset.offsetFrames=String(track.offsetFrames||0);
+          clip.setAttribute("aria-label",(track.name||"Audio clip")+" · starts at frame "+Math.max(1,Math.round(track.offsetFrames||0)+1)+" · drag to move");
+        };
+        clip.addEventListener("pointerdown",event=>{
+          if(event.button!==0)return;
+          event.preventDefault();
+          event.stopPropagation();
+          activeTrackId=track.id;
+          syncLoadedAudioBuffer();
+          row.classList.add("active-audio-track");
+          label.classList.add("active");
+          clip.classList.add("active","dragging");
+          clip.setPointerCapture(event.pointerId);
+          clipDrag={pointerId:event.pointerId,startX:event.clientX,startOffset:Number(track.offsetFrames)||0,snapshotTaken:false};
+          dragged=false;
+          drawAudioWaveform();
+        });
+        clip.addEventListener("pointermove",event=>{
+          if(!clipDrag||event.pointerId!==clipDrag.pointerId)return;
+          const deltaPx=event.clientX-clipDrag.startX;
+          if(!clipDrag.snapshotTaken&&Math.abs(deltaPx)<3)return;
+          if(!clipDrag.snapshotTaken){snapshot();clipDrag.snapshotTaken=true;dragged=true;}
+          const deltaFrames=Math.round(timelineFrameForPx(deltaPx));
+          track.offsetFrames=Math.max(-240,Math.min(480,clipDrag.startOffset+deltaFrames));
+          updateClipPosition();
+          clip.classList.add("dragging");
+        });
+        const finishClipDrag=event=>{
+          if(!clipDrag||event.pointerId!==clipDrag.pointerId)return;
+          const committed=clipDrag.snapshotTaken;
+          clipDrag=null;
+          clip.classList.remove("dragging");
+          if(committed){
+            syncLegacyAudio();
+            markDirty(false,false);
+            drawAudioWaveform();
+            updateUndoButtons();
+            toast("Placed "+(track.name||"audio clip")+" at frame "+Math.max(1,Math.round(track.offsetFrames||0)+1);
+          }
+        };
+        clip.addEventListener("pointerup",finishClipDrag);
+        clip.addEventListener("pointercancel",finishClipDrag);
+        clip.addEventListener("click",event=>{
+          if(dragged){event.preventDefault();event.stopPropagation();dragged=false;}
+        });
+        clip.addEventListener("keydown",event=>{
+          if(event.key==="Enter"||event.key===" "){
+            event.preventDefault();
+            activeTrackId=track.id;
+            syncLoadedAudioBuffer();
+            drawAudioWaveform();
+            renderFramesStrip();
+          }
+        });
+        content.append(clip);
+      }else{
+        const empty=document.createElement("button");
+        empty.type="button";
+        empty.className="timeline-audio-empty";
+        empty.textContent="＋ Import audio onto this track";
+        empty.onclick=()=>{
+          activeTrackId=track.id;
+          syncLoadedAudioBuffer();
+          drawAudioWaveform();
+          $("audioFileInput")?.click();
+        };
+        content.append(empty);
+      }
+      content.addEventListener("click",event=>{
+        if(event.target!==content||!track.durationSec)return;
+        const rect=content.getBoundingClientRect();
+        const offset=Math.max(-240,Math.min(480,Math.round(timelineFrameForPx(event.clientX-rect.left))));
+        snapshot();
+        track.offsetFrames=offset;
+        activeTrackId=track.id;
+        syncLegacyAudio();
+        markDirty(false,false);
+        drawAudioWaveform();
+        renderFramesStrip();
+        toast("Moved audio to frame "+Math.max(1,offset+1));
+      });
+      row.append(label,content);
+      strip.append(row);
+    });
+
     strip.scrollLeft=previousScrollLeft;
     strip.scrollTop=previousScrollTop;
     const totalFrames=project.frames.reduce((total,frame)=>total+(frame.duration||1),0);
@@ -1770,7 +1985,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
         tab.onclick=()=>{
           activeTrackId=t.id;
           if(memoryLimitedAudioTrackIds.has(t.id))void restoreAudioAssetsForProject(project,t.id);
-          else{syncLoadedAudioBuffer();drawAudioWaveform();}
+          else{syncLoadedAudioBuffer();drawAudioWaveform();renderFramesStrip();}
         };
         tabsBox.append(tab);
       });
@@ -1820,7 +2035,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       if($("stripAudioVolOut"))$("stripAudioVolOut").textContent=volPct+"%";
     }
     const hasAudioTrack=Boolean(audio&&audio.durationSec>0);
-    for(const id of ["audioOffsetInput","audioTrimStartInput","audioTrimEndInput","stripLipSyncBtn","stripMuteBtn","stripRemoveAudioBtn","stripAudioVolInput"]){
+    for(const id of ["audioOffsetInput","audioTrimStartInput","audioTrimEndInput","stripLipSyncBtn","stripMuteBtn","stripRemoveAudioBtn","stripAudioVolInput","stripPlaceAtPlayheadBtn"]){
       if($(id))$(id).disabled=!hasAudioTrack;
     }
     const trackMuted=Boolean(curTrack?.muted||audioMuted);
@@ -1970,17 +2185,45 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     renderStage();
     toast(rulerGuide.mode==="off"?"Ruler guide off":`${rulerGuide.mode==="line"?"Straight line":"Ellipse"} ruler active · drag handles`);
   }
-  function updateZoom(value){zoom=Math.max(25,Math.min(400,Math.round(Number(value)||100)));$("zoomSlider").value=zoom;$("zoomLabel").textContent=zoom+"%";$("canvasWrap").style.width=`${W*zoom/100}px`;$("canvasWrap").style.aspectRatio=`${W}/${H}`;}
+  function applyCanvasViewPan(){
+    const wrap=$("canvasWrap");
+    if(!wrap)return;
+    wrap.style.setProperty("--view-pan-x",viewPanX.toFixed(1)+"px");
+    wrap.style.setProperty("--view-pan-y",viewPanY.toFixed(1)+"px");
+  }
+  function updateZoom(value,anchorClientX=null,anchorClientY=null){
+    const next=Math.max(25,Math.min(400,Math.round(Number(value)||100)));
+    const wrap=$("canvasWrap"),area=$("stageArea");
+    if(wrap&&area&&next!==zoom){
+      const box=wrap.getBoundingClientRect(),areaBox=area.getBoundingClientRect(),style=getComputedStyle(area);
+      const padL=parseFloat(style.paddingLeft)||0,padR=parseFloat(style.paddingRight)||0;
+      const padT=parseFloat(style.paddingTop)||0,padB=parseFloat(style.paddingBottom)||0;
+      const viewCenterX=areaBox.left+padL+(area.clientWidth-padL-padR)/2;
+      const viewCenterY=areaBox.top+padT+(area.clientHeight-padT-padB)/2;
+      const anchorX=Number.isFinite(anchorClientX)?anchorClientX:viewCenterX;
+      const anchorY=Number.isFinite(anchorClientY)?anchorClientY:viewCenterY;
+      const canvasCenterX=box.left+box.width/2,canvasCenterY=box.top+box.height/2;
+      const ratio=next/zoom;
+      viewPanX+=(anchorX-canvasCenterX)*(1-ratio);
+      viewPanY+=(anchorY-canvasCenterY)*(1-ratio);
+    }
+    zoom=next;
+    $("zoomSlider").value=String(zoom);
+    $("zoomLabel").textContent=zoom+"%";
+    $("canvasWrap").style.width=`${W*zoom/100}px`;
+    $("canvasWrap").style.aspectRatio=`${W}/${H}`;
+    applyCanvasViewPan();
+  }
   function fitStageZoom(){
     const area=$("stageArea");
     if(!area)return;
     const style=getComputedStyle(area);
     const paddingX=(parseFloat(style.paddingLeft)||0)+(parseFloat(style.paddingRight)||0);
     const paddingY=(parseFloat(style.paddingTop)||0)+(parseFloat(style.paddingBottom)||0);
-    // Leave room for the canvas border and rounding after subtracting actual stage padding.
     const availW=Math.max(160,area.clientWidth-paddingX-4);
     const availH=Math.max(120,area.clientHeight-paddingY-4);
     const fit=Math.max(25,Math.min(400,Math.floor(Math.min(availW/W,availH/H)*100)));
+    viewPanX=0;viewPanY=0;applyCanvasViewPan();
     if(fit!==zoom||!$("canvasWrap").style.width)updateZoom(fit);
   }
   function pointFromEvent(e, prevPt=null){
@@ -2146,7 +2389,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       e.preventDefault();const area=$("stageArea");
       if(spaceDown)spaceUsedForPan=true;
       stage.setPointerCapture(e.pointerId);
-      panDrag={startX:e.clientX,startY:e.clientY,scrollLeft:area.scrollLeft,scrollTop:area.scrollTop};
+      panDrag={startX:e.clientX,startY:e.clientY,startPanX:viewPanX,startPanY:viewPanY};
       $("canvasWrap").classList.add("panning");
       return;
     }
@@ -2323,7 +2566,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
       setViewAngle(rotateDrag.startViewAngle+(cur-rotateDrag.startMouseAngle)*180/Math.PI);
       return;
     }
-    if(panDrag){const area=$("stageArea");area.scrollLeft=panDrag.scrollLeft-(e.clientX-panDrag.startX);area.scrollTop=panDrag.scrollTop-(e.clientY-panDrag.startY);return;}
+    if(panDrag){viewPanX=panDrag.startPanX+(e.clientX-panDrag.startX);viewPanY=panDrag.startPanY+(e.clientY-panDrag.startY);applyCanvasViewPan();return;}
     const prevPt=activeStroke?.points?.length?activeStroke.points[activeStroke.points.length-1]:null;
     const p=pointFromEvent(e,prevPt);
     if(rulerDrag){
@@ -3201,7 +3444,11 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     syncLoadedAudioBuffer();
     syncLegacyAudio();
     if(!audioStripOpen)toggleAudioStrip(true);
-    markDirty(false,false);renderSceneInspectorControls();
+    syncLegacyAudio();
+    markDirty(false,false);
+    drawAudioWaveform();
+    renderFramesStrip();
+    renderSceneInspectorControls();
   }
   function playAudioGrainAtFrame(frameIndex){
     if(audioMuted)return;
@@ -3234,6 +3481,18 @@ import type { StudioSelectionState } from "./domain/selection.ts";
   }
   if($("toggleAudioStripBtn"))$("toggleAudioStripBtn").onclick=()=>toggleAudioStrip();
   if($("stripImportAudioBtn"))$("stripImportAudioBtn").onclick=()=>$("audioFileInput").click();
+  if($("stripPlaceAtPlayheadBtn"))$("stripPlaceAtPlayheadBtn").onclick=()=>{
+    const track=activeTrack();
+    if(!track||!(track.durationSec>0)){toast("Import or record audio first");return;}
+    const offset=project.frames.slice(0,currentFrame).reduce((sum,frame)=>sum+Math.max(1,frame.duration||1),0);
+    snapshot();
+    track.offsetFrames=Math.max(-240,Math.min(480,offset));
+    syncLegacyAudio();
+    markDirty(false,false);
+    renderFramesStrip();
+    drawAudioWaveform();
+    toast("Placed audio at frame "+(offset+1));
+  };
   if($("audioFileInput"))$("audioFileInput").onchange=async e=>{
     const file=e.target.files?.[0];if(!file)return;
     const targetProjectId=project.project_id;
@@ -3398,7 +3657,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     syncLegacyAudio();
     pruneAudioBuffersToCurrentProject();
     syncLoadedAudioBuffer();
-    markDirty(false,false);renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
+    markDirty(false,false);renderFramesStrip();drawAudioWaveform();renderSceneInspectorControls();toast(`Removed audio "${tr.name}"`);
     if(memoryLimitedAudioTrackIds.size)void restoreAudioAssetsForProject(project,activeTrackId);
   };
   if($("timelineWaveformCanvas")){
