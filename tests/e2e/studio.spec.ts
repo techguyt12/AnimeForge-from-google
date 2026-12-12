@@ -208,6 +208,81 @@ test("unreadable local recovery backups are kept unless the user deletes them", 
   expect(removed).toBeNull();
 });
 
+
+test("Studio presents a labelled primary rail and compact Stage controls", async ({ page }) => {
+  await page.goto("/?autostart=1");
+
+  await expect(page.locator('.toolbar [data-tool="pencil"] .tool-label')).toHaveText("Brush");
+  await expect(page.locator('.toolbar [data-tool="pencil"] svg.ico-solid')).toBeVisible();
+  await expect(page.locator('.toolbar [data-tool="eraser"] .tool-label')).toHaveText("Eraser");
+  await expect(page.locator('#shapeToolGroup summary .tool-label')).toHaveText("Shapes");
+  await expect(page.locator("#contextBar")).toBeHidden();
+  await expect(page.locator("#inspector")).toBeVisible();
+  await expect(page.locator("#settingsHubMenuBtn")).toBeVisible();
+  await expect(page.locator("#afStudioHomeBtn")).toBeVisible();
+
+  await page.locator("#stageViewBtn").click();
+  await expect(page.locator("#stageViewGroup #toggleXSheetBtn")).toBeVisible();
+  await expect(page.locator("#stageViewGroup .onion-split")).toBeVisible();
+  await expect(page.locator("#stageViewGroup #rotateAngleBtn")).toBeVisible();
+});
+
+
+test("Pan tool moves the document view camera without changing artwork and Fit Page recentres it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  await page.locator('.toolbar [data-tool="pan"]').click();
+
+  // Tool selection can change contextual Inspector content; take the camera baseline afterwards.
+  const before = await page.locator("#canvasWrap").boundingBox();
+  expect(before).not.toBeNull();
+  const projectBefore = await page.evaluate(() => {
+    const api = (window as unknown as { animeforge: { getProject: () => { canvas: unknown; frames: Array<{ duration: number; layers: Array<{ id: string; strokes: unknown[] }> }> } } }).animeforge;
+    const project = api.getProject();
+    return JSON.stringify({
+      canvas: project.canvas,
+      frames: project.frames.map(frame => ({
+        duration: frame.duration,
+        layers: frame.layers.map(layer => ({ id: layer.id, strokes: layer.strokes })),
+      })),
+    });
+  });
+
+  const startX = before!.x + before!.width / 2;
+  const startY = before!.y + before!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 72, startY + 46, { steps: 5 });
+  await page.mouse.up();
+
+  const moved = await page.locator("#canvasWrap").boundingBox();
+  expect(moved).not.toBeNull();
+  expect(moved!.x).toBeGreaterThan(before!.x + 66);
+  expect(moved!.x).toBeLessThan(before!.x + 78);
+  expect(moved!.y).toBeGreaterThan(before!.y + 40);
+  expect(moved!.y).toBeLessThan(before!.y + 52);
+
+  const projectAfterPan = await page.evaluate(() => {
+    const api = (window as unknown as { animeforge: { getProject: () => { canvas: unknown; frames: Array<{ duration: number; layers: Array<{ id: string; strokes: unknown[] }> }> } } }).animeforge;
+    const project = api.getProject();
+    return JSON.stringify({
+      canvas: project.canvas,
+      frames: project.frames.map(frame => ({
+        duration: frame.duration,
+        layers: frame.layers.map(layer => ({ id: layer.id, strokes: layer.strokes })),
+      })),
+    });
+  });
+  expect(projectAfterPan).toBe(projectBefore);
+
+  await page.locator("#zoomFitBtn").click();
+  const fitted = await page.locator("#canvasWrap").boundingBox();
+  expect(fitted).not.toBeNull();
+  expect(Math.abs(fitted!.x - before!.x)).toBeLessThanOrEqual(6);
+  expect(Math.abs(fitted!.y - before!.y)).toBeLessThanOrEqual(6);
+});
+
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -436,6 +511,7 @@ test("integrated timeline exposes every layer and keeps the advanced X-Sheet tra
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#currentFrameLabel")).toHaveText("3 / 8");
 
+  await page.locator("#stageViewBtn").click();
   await page.locator("#toggleXSheetBtn").click();
   await expect(page.locator("#xsheetPanel")).toBeVisible();
   await expect(page.locator("#xsheetPanel")).toContainText("2.5D Camera");
@@ -529,6 +605,110 @@ test("late microphone permission from a replaced project cannot reset a newer re
   await expect(recordButton).toHaveText("■ Stop");
   await resolveMicRequest(0);
   await expect(recordButton).toHaveText("■ Stop");
+});
+
+
+test("Opening Audio controls does not move or resize the canvas and timeline", async ({ page }) => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 344, height: 882 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/?autostart=1");
+
+    const geometry = async () => page.evaluate(() => {
+      const rect = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Missing ${selector}`);
+        const box = element.getBoundingClientRect();
+        return {
+          x: box.x, y: box.y, width: box.width, height: box.height,
+          right: box.right, bottom: box.bottom,
+        };
+      };
+      return {
+        stage: rect("#stageArea"),
+        canvas: rect("#canvasWrap"),
+        timeline: rect(".timeline"),
+        timelineHead: rect(".timeline-head"),
+        audioButton: rect("#toggleAudioStripBtn"),
+        frames: rect("#framesStrip"),
+      };
+    });
+
+    const before = await geometry();
+    const audioButton = page.locator("#toggleAudioStripBtn");
+    expect(before.audioButton.y).toBeGreaterThanOrEqual(before.timelineHead.y - 1);
+    expect(before.audioButton.bottom).toBeLessThanOrEqual(before.timelineHead.bottom + 1);
+    expect(before.timelineHead.bottom).toBeLessThanOrEqual(before.frames.y + 1);
+    await audioButton.click();
+
+    await expect(page.locator("#audioTrackStrip")).toBeVisible();
+    await expect(audioButton).toHaveAttribute("aria-expanded", "true");
+    const after = await geometry();
+
+    for (const key of ["stage", "canvas", "timeline", "timelineHead", "frames"] as const) {
+      expect(after[key].x).toBeCloseTo(before[key].x, 0);
+      expect(after[key].y).toBeCloseTo(before[key].y, 0);
+      expect(after[key].width).toBeCloseTo(before[key].width, 0);
+      expect(after[key].height).toBeCloseTo(before[key].height, 0);
+    }
+
+    const panel = await page.locator("#audioTrackStrip").boundingBox();
+    expect(panel).not.toBeNull();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(panel!.y).toBeGreaterThanOrEqual(0);
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(viewport.height + 1);
+
+    await audioButton.click();
+    await expect(page.locator("#audioTrackStrip")).toBeHidden();
+    await expect(audioButton).toHaveAttribute("aria-expanded", "false");
+  }
+});
+
+
+test("Imported audio appears on the main timeline and can be placed and dragged", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "timeline-placement.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(520, 0.6),
+  });
+
+  const lane = page.locator('#framesStrip .timeline-audio-row');
+  await expect(lane).toHaveCount(1);
+  const clip = lane.locator(".timeline-audio-clip");
+  await expect(clip).toBeVisible();
+  await expect(clip).toContainText("timeline-placement.wav");
+  await expect(page.locator("#stripPlaceAtPlayheadBtn")).toBeEnabled();
+
+  // Put the playhead on the third frame, then place the clip there.
+  await page.locator("#addFrameBtn").click();
+  await page.locator("#addFrameBtn").click();
+  await page.locator("#stripPlaceAtPlayheadBtn").click();
+  await expect(clip).toHaveAttribute("data-offset-frames", "2");
+  await expect(page.locator("#audioOffsetInput")).toHaveValue("2");
+
+  // Drag the visible waveform clip one frame farther along the timeline.
+  const box = await clip.boundingBox();
+  expect(box).not.toBeNull();
+  const startX = box!.x + box!.width / 2;
+  const startY = box!.y + box!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 88, startY, { steps: 4 });
+  await page.mouse.up();
+
+  const placedOffset = Number(await clip.getAttribute("data-offset-frames"));
+  expect(placedOffset).toBeGreaterThan(2);
+  const projectOffset = await page.evaluate(() => {
+    const api = (window as unknown as { animeforge: { getProject: () => { audioTracks: Array<{ offsetFrames: number }> } } }).animeforge;
+    return api.getProject().audioTracks[0]?.offsetFrames;
+  });
+  expect(projectOffset).toBe(placedOffset);
 });
 
 test("audio import reports IndexedDB quota failure without replacing existing media", async ({ page }) => {
@@ -1539,7 +1719,6 @@ test("HSV color picker renders non-black gradients, radial Ink preset switches b
   await page.locator('#radialPalette [data-preset="ink"]').click();
   await expect(page.locator("#brushPreset")).toHaveValue("ink");
 
-  await page.locator("#studioMenuBtn").click();
   await page.locator("#settingsHubMenuBtn").click();
   await expect(page.locator("#settingsHubModal.open")).toBeVisible();
 
@@ -1550,17 +1729,25 @@ test("HSV color picker renders non-black gradients, radial Ink preset switches b
   await expect(page.locator("body")).toHaveClass(/pure-white-canvas/);
 });
 
-test("Canvas-Only Focus Mode, Top Brush Context Bar, and enriched Pop-up Palette streamline animation workflow", async ({ page }) => {
+test("Canvas-Only Focus Mode, contextual Brush Inspector, and enriched Pop-up Palette streamline animation workflow", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?autostart=1");
 
-  // Top Brush Context Bar provides preset selector and instant Eraser toggle
+  // Brush settings are contextual in the Inspector; the extra context row stays hidden.
   const ctxBar = page.locator("#contextBar");
-  await expect(ctxBar.locator('select[aria-label="Brush preset"]')).toBeVisible();
-  await ctxBar.getByRole("button", { name: "Eraser (E)" }).click();
-  await expect(page.locator('.tool[data-tool="eraser"]')).toHaveClass(/active/);
+  await expect(ctxBar).toBeHidden();
+  await expect(page.locator('#inspector [data-tool-scope="pencil eraser"]')).toBeVisible();
+  const brushPresets = page.locator("#tabDraw details.inspector-settings-disclosure").first();
+  await brushPresets.locator("summary").click();
+  await expect(page.locator('#presetPills [data-preset="ink"]')).toBeVisible();
+  await page.locator('#presetPills [data-preset="ink"]').click();
+  await expect(page.locator("#brushPreset")).toHaveValue("ink");
+
+  // Eraser remains one click away on the labelled primary tool rail.
+  await page.locator('.toolbar [data-tool="eraser"]').click();
+  await expect(page.locator('.toolbar [data-tool="eraser"]')).toHaveClass(/active/);
   await page.keyboard.press("e");
-  await expect(page.locator('.tool[data-tool="pencil"]')).toHaveClass(/active/);
+  await expect(page.locator('.toolbar [data-tool="pencil"]')).toHaveClass(/active/);
 
   // Right-click Pop-up Palette exposes recent swatches, size controls, and Onion toggle
   await page.locator("#stageCanvas").click({ button: "right", position: { x: 300, y: 200 } });
@@ -1600,6 +1787,7 @@ test("Top bar and timeline are minimizable and restorable for distraction-free c
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?autostart=1");
 
+  await page.locator("#studioMenuBtn").click();
   await page.locator("#toggleTopbarBtn").click();
   await expect(page.locator("body")).toHaveClass(/topbar-collapsed/);
   await expect(page.locator("#topbarRestoreBar")).toBeVisible();
@@ -1678,7 +1866,8 @@ test("Command Palette, saved workspace presets, collapsible scene panels, and co
   await expect(page.locator("#commandPaletteModal")).not.toHaveClass(/open/);
   await expect(page.locator("#onionBtn")).toHaveClass(/toggle-on/);
 
-  // Workspace selector switches layout preset, activates tool, and persists across reload
+  // Workspace selector lives in More; it still switches the preset and persists across reload.
+  await page.locator("#studioMenuBtn").click();
   await page.locator("#workspaceSelect").selectOption("rigging");
   await expect(page.locator('#inspector [data-tab="scene"]')).toHaveClass(/active/);
   await expect(page.locator("#xsheetPanel")).toBeVisible();
@@ -1696,6 +1885,7 @@ test("Command Palette, saved workspace presets, collapsible scene panels, and co
   await expect(page.locator("#xsheetPanel")).toBeVisible();
 
   // Restore Default resets back to balanced Animation preset
+  await page.locator("#studioMenuBtn").click();
   await page.locator("#workspaceSelect").selectOption("default");
   await expect(page.locator("#workspaceSelect")).toHaveValue("animation");
   await expect(page.locator("#xsheetPanel")).toBeHidden();
@@ -1752,4 +1942,68 @@ test("a reference image import finishing after a project switch is discarded", a
   await expect(page.locator("#referenceList")).toContainText("No reference guides yet.");
   await expect(page.locator("#toast")).toContainText("active project changed");
   await expect(page.locator("#referenceList")).not.toContainText("late-reference");
+});
+
+test("Focused workspace groups secondary tools, contextualizes Inspector settings, and tucks away timeline extras", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  // Primary tools remain visible; specialist tools open only when needed.
+  await expect(page.locator('.toolbar [data-tool="pencil"]')).toBeVisible();
+  await expect(page.locator('.toolbar [data-tool="eraser"]')).toBeVisible();
+  await expect(page.locator('.toolbar [data-tool="line"]')).toBeHidden();
+  await page.locator("#shapeToolGroup > summary").click();
+  await expect(page.locator('#shapeToolGroup [data-tool="line"]')).toBeVisible();
+  await page.locator('#shapeToolGroup [data-tool="ellipse"]').click();
+  await expect(page.locator('.toolbar [data-tool="ellipse"]')).toHaveClass(/active/);
+  await expect(page.locator("#shapeToolGroup")).not.toHaveAttribute("open", "");
+
+  // Shape fill settings and bucket settings are independent contextual sections.
+  await expect(page.locator('#tabDraw [data-tool-scope="line rectangle ellipse"]')).toBeVisible();
+  await expect(page.locator('#tabDraw [data-tool-scope="bucket"]')).toBeHidden();
+  await page.locator('.toolbar [data-tool="bucket"]').click();
+  await expect(page.locator('#tabDraw [data-tool-scope="bucket"]')).toBeVisible();
+  await expect(page.locator('#tabDraw [data-tool-scope="line rectangle ellipse"]')).toBeHidden();
+  // Magic Wand is intentionally grouped under Selection tools; open its flyout first.
+  await page.locator("#selectionToolGroup > summary").click();
+  await expect(page.locator('#selectionToolGroup [data-tool="wand"]')).toBeVisible();
+  await page.locator('#selectionToolGroup [data-tool="wand"]').click();
+  await expect(page.locator('#tabDraw [data-tool-scope="bucket"]')).toBeHidden();
+  await expect(page.locator('#tabDraw [data-tool-scope="text eyedropper pan wand"]')).toBeVisible();
+
+  // Brush presets and specialist parameters are available but collapsed.
+  await page.locator('.toolbar [data-tool="pencil"]').click();
+  const presetDetails = page.locator('#presetPills').locator("xpath=ancestor::details[1]");
+  await expect(presetDetails).not.toHaveAttribute("open", "");
+  await presetDetails.locator("summary").click();
+  await expect(page.locator("#presetPills .preset-pill").first()).toBeVisible();
+  const advancedBrush = page.locator("#tabDraw .inspector-settings-disclosure").nth(1);
+  await expect(advancedBrush).not.toHaveAttribute("open", "");
+  await advancedBrush.locator("summary").click();
+  await expect(page.locator("#stabilizerInput")).toBeVisible();
+
+  // Timeline essentials stay visible; destructive and range actions are grouped.
+  await expect(page.locator("#addFrameBtn")).toBeVisible();
+  await expect(page.locator("#duplicateFrameBtn")).toBeVisible();
+  await expect(page.locator("#deleteFrameBtn")).toBeHidden();
+  await page.locator("#timelineFrameActions > summary").click();
+  await expect(page.locator("#deleteFrameBtn")).toBeVisible();
+  await page.locator("#timelineRangeActions > summary").click();
+  await expect(page.locator("#loopInBtn")).toBeVisible();
+
+  // Scene settings open conservatively, exposing only frame essentials by default.
+  await page.locator('#inspector [data-tab="scene"]').click();
+  await expect(page.locator('#tabScene [data-scene-section="frame"]')).not.toHaveClass(/collapsed/);
+  for (const section of ["camera", "rig", "audio", "reference"]) {
+    await expect(page.locator(`#tabScene [data-scene-section="${section}"]`)).toHaveClass(/collapsed/);
+  }
+
+  // Audio editing actions live in the Timeline strip; Inspector stays focused on preview and mouth pose.
+  await page.locator('#tabScene [data-scene-section="audio"] .section-toggle').click();
+  await expect(page.locator('#tabScene [data-scene-section="audio"] #importAudioBtn')).toHaveCount(0);
+  await expect(page.locator('#tabScene [data-scene-section="audio"] #audioMuteBtn')).toHaveCount(0);
+  await expect(page.locator('#tabScene [data-scene-section="audio"] #autoLipSyncBtn')).toHaveCount(0);
+  await expect(page.locator("#toggleAudioStripBtn")).toBeVisible();
+  await page.locator('.toolbar [data-tool="pan"]').click();
+  await expect(page.locator("#contextBar button").filter({ hasText: "Flip View (F)" })).toHaveCount(0);
 });

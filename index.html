@@ -26,6 +26,8 @@
     <div class="divider-v"></div>
     <div class="project-title"><input id="projectName" aria-label="Project name" value="Untitled animation"></div>
     <span id="saveStatus" class="status">Saved locally</span>
+    <button id="undoBtn" class="topbar-history-btn" title="Undo · Ctrl+Z" aria-label="Undo (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button id="redoBtn" class="topbar-history-btn" title="Redo · Ctrl+Y" aria-label="Redo (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button id="screeningBtn" type="button" class="topbar-preview-btn" title="Preview animation"><svg class="ico" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7Z" fill="currentColor" stroke="none"/></svg><span>Preview</span></button>
     <div class="top-spacer"></div>
     <div class="top-menus">
       <div class="menu-wrap">
@@ -38,23 +40,38 @@
           <button id="libraryBtn" type="button" role="menuitem"><span>Project Library</span><span class="menu-hint">IndexedDB</span></button>
         </div>
       </div>
-      <button id="commandPaletteBtn" type="button" class="quiet menu-btn" title="Open Command Palette (Ctrl/⌘ + K)" aria-label="Command Palette">⌘K</button>
       <div class="menu-wrap">
-        <button id="studioMenuBtn" type="button" class="quiet menu-btn collab-pill" aria-haspopup="menu" aria-expanded="false"><span id="collabDot" class="collab-dot"></span>Studio ▾</button>
+        <button id="studioMenuBtn" type="button" class="quiet menu-btn collab-pill" aria-label="More studio tools" aria-haspopup="menu" aria-expanded="false"><span id="collabDot" class="collab-dot"></span>More ▾</button>
         <div id="studioMenuPopover" class="menu-popover" role="menu">
           <button id="commandPaletteMenuBtn" type="button" role="menuitem"><span>Command Palette…</span><span class="menu-hint">Ctrl+K</span></button>
+          <button id="screeningMenuBtn" type="button" role="menuitem"><span>Preview animation</span><span class="menu-hint">Play</span></button>
+          <button id="settingsMenuBtn" type="button" role="menuitem"><span>Settings…</span><span class="menu-hint">Preferences</span></button>
+          <div class="menu-sep"></div>
           <button id="collabBtn" type="button" role="menuitem"><span>Live Collab Room…</span><span class="menu-hint">WebSocket</span></button>
-          <button id="scriptBtn" type="button" role="menuitem"><span>Script Console…</span><span class="menu-hint">JS API</span></button>
-          <button id="settingsHubMenuBtn" type="button" role="menuitem"><span>Unified Settings Hub…</span><span class="menu-hint">Preferences</span></button>
-          <button id="screeningModeMenuBtn" type="button" role="menuitem"><span>Full-Screen Screening Player</span><span class="menu-hint">Theater</span></button>
+          <button id="scriptBtn" type="button" role="menuitem"><span>Script Console…</span><span class="menu-hint">JS API</span></button><button id="aiDirectorBtn" type="button" role="menuitem"><span>AI Director…</span><span class="menu-hint">Storyboard tools</span></button>
+          <div class="menu-sep"></div>
+          <label class="workspace-menu-row" for="workspaceSelect"><span>Workspace mode</span><select id="workspaceSelect" class="workspace-select" title="Switch saved workspace arrangement" aria-label="Workspace arrangement">
+          <option value="animation" selected>Workspace: Animation</option>
+          <option value="drawing">Workspace: Drawing</option>
+          <option value="storyboarding">Workspace: Storyboarding</option>
+          <option value="audio">Workspace: Audio &amp; Lip-Sync</option>
+          <option value="rigging">Workspace: Rigging</option>
+          <option value="focus">Workspace: Focus</option>
+          <option value="default">Restore Default</option>
+        </select></label>
+          
           <button id="shortcutsMenuBtn" type="button" role="menuitem"><span>Shortcuts &amp; Gestures</span><span class="menu-hint">?</span></button>
+          <div class="menu-sep"></div>
+          
+          <button id="toggleTopbarBtn" type="button" role="menuitem" title="Collapse or expand the top header bar (Ctrl/⌘ + Shift + M)"><span>Toggle Top Bar</span><span class="menu-hint">Ctrl+Shift+M</span></button>
+          
+          <button id="toggleInspectorStackBtn" type="button" role="menuitem" title="Toggle stacked or tabbed Inspector sections"><span>Stack Inspector Tabs</span><span class="menu-hint">Advanced layout</span></button>
           <div class="menu-sep"></div>
           <button id="resetWorkspaceMenuBtn" type="button" role="menuitem"><span>Restore Default Workspace</span><span class="menu-hint">Layout</span></button>
           <button id="themeToggleBtn" type="button" role="menuitem"><span>Theme: Dark</span><span class="menu-hint">Light / Dark</span></button>
         </div>
       </div>
-      <button id="aiDirectorBtn" type="button" class="ai-chip" title="Generate storyboard, camera, and IK rig keyframes with AI Director">✦ AI</button>
-      <button id="toggleTopbarBtn" type="button" class="quiet menu-btn" title="Collapse or expand top header bar (Ctrl/⌘ + Shift + M)">▲ Top Bar</button>
+      
       <button id="saveProjectBtn" class="primary">Save</button>
       <div class="menu-wrap">
         <button id="exportMenuBtn" type="button" class="menu-btn" aria-haspopup="menu" aria-expanded="false">Export ▾</button>
@@ -69,63 +86,44 @@
           <button id="exportVideoBtn" type="button" role="menuitem"><span>Movie Video + Audio</span><span class="menu-hint">WebM</span></button>
         </div>
       </div>
+      <button id="settingsHubMenuBtn" type="button" class="topbar-icon-btn" title="Settings" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button>
     </div>
     <input id="openProjectInput" type="file" accept=".json,.animeforge,application/json,application/zip" class="hidden">
   </header>
   <main class="workspace">
     <aside class="toolbar" aria-label="Drawing tools">
-      <button class="tool active" data-tool="pencil" title="Brush · B" aria-label="Pencil (B)"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="tip">Brush · B</span></button>
-      <button class="tool" data-tool="eraser" title="Eraser · E" aria-label="Eraser (E)"><svg class="ico" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span class="tip">Eraser · E</span></button>
-      <button class="tool" data-tool="bucket" title="Paint Bucket Fill · G" aria-label="Paint Bucket (G)"><svg class="ico" viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg><span class="tip">Fill · G</span></button>
-      <button class="tool" data-tool="select" title="Select · V" aria-label="Select and move (V)"><svg class="ico" viewBox="0 0 24 24"><path d="m4 4 7 16 2.5-6.5L20 11Z"/></svg><span class="tip">Select · V</span></button>
-      <button class="tool" data-tool="lasso" title="Lasso · L" aria-label="Lasso select (L)"><svg class="ico" viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="7" cy="18" r="2"/></svg><span class="tip">Lasso · L</span></button>
-      <button class="tool" data-tool="wand" title="Magic Wand · W" aria-label="Magic Wand select (W)"><svg class="ico" viewBox="0 0 24 24"><path d="m15 4 5 5L8 21l-5-5Z"/><path d="M12 7l5 5"/><path d="M5 3v4M3 5h4M19 15v4M17 17h4"/></svg><span class="tip">Magic Wand · W</span></button>
-      <button class="tool" data-tool="eyedropper" title="Eyedropper · I" aria-label="Eyedropper (I)"><svg class="ico" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3Z"/></svg><span class="tip">Eyedropper · I</span></button>
-      <button class="tool" data-tool="pan" title="Pan · H" aria-label="Pan canvas (H)"><svg class="ico" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.3 16a2 2 0 0 1 2.8-2.8L8 15"/></svg><span class="tip">Pan · H</span></button>
-      <button class="tool" data-tool="reference" title="Reference · R" aria-label="Move reference image (R)"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="tip">Reference · R</span></button>
-      <button class="tool" data-tool="rig" title="2D IK Rigging · K" aria-label="2D IK Rigging (K)"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5v5.5"/><path d="m7 10 5 1 5-1"/><path d="m9 20 3-7 3 7"/></svg><span class="tip">IK Rig · K</span></button>
-      <div class="tool-sep"></div>
-      <button class="tool" data-tool="line" title="Line (Shift snap)" aria-label="Line tool"><svg class="ico" viewBox="0 0 24 24"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/></svg><span class="tip">Line (Shift snap)</span></button>
-      <button class="tool" data-tool="rectangle" title="Rectangle (Shift square)" aria-label="Rectangle tool"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></svg><span class="tip">Rectangle (Shift square)</span></button>
-      <button class="tool" data-tool="ellipse" title="Ellipse (Shift circle)" aria-label="Ellipse tool"><svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg><span class="tip">Ellipse (Shift circle)</span></button>
-      <button class="tool" data-tool="text" title="Text · T" aria-label="Text tool (T)"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M12 4v16"/><path d="M9 20h6"/></svg><span class="tip">Text · T</span></button>
-      <div class="tool-sep"></div>
-      <button id="undoBtn" class="tool" title="Undo · Ctrl+Z" aria-label="Undo (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="tip">Undo · Ctrl+Z</span></button>
-      <button id="redoBtn" class="tool" title="Redo · Ctrl+Y" aria-label="Redo (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span class="tip">Redo · Ctrl+Y</span></button>
+      <button class="tool active" data-tool="pencil" title="Brush · B" aria-label="Pencil (B)"><svg class="ico ico-solid" viewBox="0 0 24 24"><path d="M15.2 3.3a2.8 2.8 0 0 1 4 4L8.1 18.4 3 21l1.6-5.2Z" fill="currentColor" stroke="none"/><path d="m13.4 5.1 5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="tool-label">Brush</span></button>
+      <button class="tool" data-tool="eraser" title="Eraser · E" aria-label="Eraser (E)"><svg class="ico ico-solid" viewBox="0 0 24 24"><path d="m4 14.6 9.7-9.7a2.7 2.7 0 0 1 3.8 0l2 2a2.7 2.7 0 0 1 0 3.8l-8.9 8.9H7.2L4 16.4a1.3 1.3 0 0 1 0-1.8Z" fill="currentColor" stroke="none"/><path d="m9 19.6 5.3-5.3M7 21h14" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="tool-label">Eraser</span></button>
+      <details class="tool-group" id="selectionToolGroup"><summary class="tool tool-group-trigger" title="Selection tools" aria-label="Selection tools" aria-haspopup="true"><svg class="ico ico-solid" viewBox="0 0 24 24"><path d="M4 2.8v18.6l5.1-5 3.1 5.5 3.1-1.8-3.1-5.4 7.2-.4L4 2.8Z" fill="currentColor" stroke="none"/></svg><span class="tool-label">Select</span></summary><div class="tool-group-popover" aria-label="Selection tools"><button class="tool tool-group-item" data-tool="lasso" title="Lasso · L" aria-label="Lasso select (L)"><svg class="ico" viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="7" cy="18" r="2"/></svg><span class="tip">Lasso · L</span></button><button class="tool tool-group-item" data-tool="wand" title="Magic Wand · W" aria-label="Magic Wand select (W)"><svg class="ico" viewBox="0 0 24 24"><path d="m15 4 5 5L8 21l-5-5Z"/><path d="M12 7l5 5"/><path d="M5 3v4M3 5h4M19 15v4M17 17h4"/></svg><span class="tip">Magic Wand · W</span></button><button class="tool tool-group-item" data-tool="eyedropper" title="Eyedropper · I" aria-label="Eyedropper (I)"><svg class="ico" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3Z"/></svg><span class="tip">Eyedropper · I</span></button></div></details>
+      <details class="tool-group" id="shapeToolGroup"><summary class="tool tool-group-trigger" title="Shape tools" aria-label="Shape tools" aria-haspopup="true"><svg class="ico ico-solid" viewBox="0 0 24 24"><rect x="2.5" y="3" width="9" height="9" rx="2" fill="currentColor" stroke="none"/><circle cx="17.2" cy="7.5" r="4.5" fill="currentColor" stroke="none"/><path d="m10.5 21 5.8-8 5.2 8Z" fill="currentColor" stroke="none"/></svg><span class="tool-label">Shapes</span></summary><div class="tool-group-popover" aria-label="Shape tools"><button class="tool tool-group-item" data-tool="line" title="Line (Shift snap)" aria-label="Line tool"><svg class="ico" viewBox="0 0 24 24"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/></svg><span class="tip">Line (Shift snap)</span></button><button class="tool tool-group-item" data-tool="rectangle" title="Rectangle (Shift square)" aria-label="Rectangle tool"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></svg><span class="tip">Rectangle (Shift square)</span></button><button class="tool tool-group-item" data-tool="ellipse" title="Ellipse (Shift circle)" aria-label="Ellipse tool"><svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg><span class="tip">Ellipse (Shift circle)</span></button></div></details>
+      <button class="tool" data-tool="bucket" title="Paint Bucket Fill · G" aria-label="Paint Bucket (G)"><svg class="ico ico-solid" viewBox="0 0 24 24"><path d="m4.2 12.2 7.5-7.5a2.2 2.2 0 0 1 3.1 0l4.8 4.8-8.7 8.7a2.2 2.2 0 0 1-3.1 0l-3.6-3.6a1.7 1.7 0 0 1 0-2.4Z" fill="currentColor" stroke="none"/><path d="M15.2 7.1 18.5 10.4M18.8 19.2c0-1.8 2-2.6 2.2-4.4.5 1.5 1.8 2.4 1.8 4.2a2 2 0 0 1-4 0Z" fill="currentColor" stroke="none"/></svg><span class="tool-label">Fill</span></button>
+      <button class="tool" data-tool="pan" title="Pan · H" aria-label="Pan canvas (H)"><svg class="ico ico-solid" viewBox="0 0 24 24"><path d="M7.4 11V5.3a1.6 1.6 0 0 1 3.2 0v5.1V3.9a1.6 1.6 0 0 1 3.2 0v6.3V5.2a1.6 1.6 0 0 1 3.2 0v6V8.9a1.6 1.6 0 0 1 3.2 0v6.2c0 4.4-3.1 7.4-7.3 7.4h-1.2c-2.1 0-3.8-.8-5.2-2.3l-3.1-3.5a1.8 1.8 0 0 1 2.6-2.5l1.4 1.3V11Z" fill="currentColor" stroke="none"/></svg><span class="tool-label">Pan</span></button>
+      <details class="tool-group" id="specialistToolGroup"><summary class="tool tool-group-trigger" title="Specialist tools" aria-label="Specialist tools" aria-haspopup="true"><svg class="ico ico-solid" viewBox="0 0 24 24"><circle cx="4.5" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="19.5" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg><span class="tool-label">More</span></summary><div class="tool-group-popover" aria-label="More tools"><button class="tool" data-tool="text" title="Text · T" aria-label="Text tool (T)"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M12 4v16"/><path d="M9 20h6"/></svg><span class="tool-label">Text</span></button><button class="tool tool-group-item" data-tool="reference" title="Reference · R" aria-label="Move reference image (R)"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="tip">Reference · R</span></button><button class="tool tool-group-item" data-tool="rig" title="2D IK Rigging · K" aria-label="2D IK Rigging (K)"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5v5.5"/><path d="m7 10 5 1 5-1"/><path d="m9 20 3-7 3 7"/></svg><span class="tip">IK Rig · K</span></button></div></details>
     </aside>
     <section class="center">
       <div class="stagebar">
         <span class="label">Stage</span><span id="canvasInfo" class="stage-meta">960 × 540 · 12 FPS</span>
         <div class="stagebar-spacer"></div>
-        <button id="toggleXSheetBtn" type="button" title="Toggle multi-track X-Sheet dope grid">X-Sheet</button>
-        <div class="onion-split">
-          <button id="onionBtn" title="Toggle onion skin (O · right-click to configure)"><svg class="ico" viewBox="0 0 24 24"><circle cx="10" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Onion: off</button>
-          <button id="onionConfigBtn" type="button" class="quiet" title="Onion skin depth & opacity settings" aria-label="Onion skin settings">▾</button>
-        </div>
+        
+        
         <button id="focusModeBtn" type="button" title="Canvas-Only Focus Mode (Tab)">Focus</button>
         <button id="stageViewBtn" type="button" class="stage-view-trigger" aria-expanded="false">View ▾</button>
-        <div id="stageViewGroup" class="stage-view-group">
+        <div id="stageViewGroup" class="stage-view-group"><button id="toggleXSheetBtn" type="button" title="Toggle multi-track X-Sheet dope grid">X-Sheet</button><div class="onion-split">
+          <button id="onionBtn" title="Toggle onion skin (O · right-click to configure)"><svg class="ico" viewBox="0 0 24 24"><circle cx="10" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Onion: off</button>
+          <button id="onionConfigBtn" type="button" class="quiet" title="Onion skin depth & opacity settings" aria-label="Onion skin settings">▾</button>
+        </div><button id="rotateAngleBtn" type="button" class="quiet" title="Canvas rotation (Shift+Alt+Drag or 2-finger twist · click to reset)">0°</button>
           <button id="cameraPreviewBtn" type="button" class="toggle-on" title="Preview 2.5D camera pan/zoom/rotation on stage">Cam: on</button>
           <button id="rulerBtn" type="button" title="Toggle snapping drawing guide (U: Off / Line / Ellipse)">Ruler: off</button>
           <button id="flipViewBtn" type="button" title="Mirror canvas view horizontally without editing strokes (F)">Flip</button>
           <button id="symmetryBtn" title="Mirror strokes symmetrically (Off / Vertical / Horizontal)"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="m8 7-4 5 4 5Z"/><path d="m16 7 4 5-4 5Z"/></svg>Sym: off</button>
           <button id="gridBtn" title="Cycle guide grid (Off / Thirds / 48px / Safe Frame)"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Grid: off</button>
           <button id="pureWhiteBtn" type="button" title="Toggle Pure White Canvas mode">Pure White</button>
-          <button id="screeningBtn" type="button" title="Launch Screening Player">Screening</button>
-          <button id="shortcutsBtn" type="button" class="quiet" title="Keyboard shortcuts & gestures (?)" aria-label="Shortcuts">?</button>
+          
         </div>
-        <button id="rotateAngleBtn" type="button" class="quiet" title="Canvas rotation (Shift+Alt+Drag or 2-finger twist · click to reset)">0°</button>
-        <div class="zoom-control"><button id="zoomOutBtn" aria-label="Zoom out">−</button><input id="zoomSlider" type="range" min="25" max="400" value="100" aria-label="Canvas zoom"><span id="zoomLabel">100%</span><button id="zoomInBtn" aria-label="Zoom in">+</button><button id="zoomFitBtn" title="Fit canvas to viewport">Fit</button></div>
-        <select id="workspaceSelect" class="workspace-select" title="Switch saved workspace arrangement" aria-label="Workspace arrangement">
-          <option value="animation" selected>Workspace: Animation</option>
-          <option value="drawing">Workspace: Drawing</option>
-          <option value="storyboarding">Workspace: Storyboarding</option>
-          <option value="audio">Workspace: Audio &amp; Lip-Sync</option>
-          <option value="rigging">Workspace: Rigging</option>
-          <option value="focus">Workspace: Focus</option>
-          <option value="default">Restore Default</option>
-        </select>
-        <button id="toggleInspectorBtn" class="quiet" aria-expanded="false">Inspector</button>
+        
+        <div class="zoom-control"><button id="zoomOutBtn" aria-label="Zoom out">−</button><input id="zoomSlider" type="range" min="25" max="400" value="100" aria-label="Canvas zoom"><span id="zoomLabel">100%</span><button id="zoomInBtn" aria-label="Zoom in">+</button><button id="zoomFitBtn" title="Fit the full page inside the drawing workspace" aria-label="Fit page">Fit Page</button></div><button id="toggleInspectorBtn" class="quiet" aria-expanded="false">Inspector</button>
+        
+        
       </div>
       <div id="contextBar" class="context-bar" aria-label="Active tool controls"></div>
       <div class="stage-area" id="stageArea">
@@ -181,7 +179,6 @@
       <div class="panel-heading">
         <span>Inspector <small id="toolName">Brush</small></span>
         <div style="display:flex;align-items:center;gap:4px">
-          <button id="toggleInspectorStackBtn" type="button" class="quiet" title="Toggle Stacked / Tabbed View" aria-label="Toggle Stacked or Tabbed Inspector View" style="padding:3px 7px;font-size:11px;border-radius:6px;line-height:1">Stack</button>
           <button id="closeInspectorBtn" type="button" class="quiet" title="Collapse Inspector to expand canvas (\)" aria-label="Collapse Inspector" style="padding:3px 7px;font-size:11px;border-radius:6px;line-height:1">✕</button>
         </div>
       </div>
@@ -193,10 +190,12 @@
       <div id="inspectorContextBanner" class="inspector-context-banner" aria-live="polite"></div>
       <div class="inspector-body">
         <div id="tabDraw" class="tab-panel active">
-          <div class="section">
+          <div class="section" data-tool-scope="pencil eraser">
             <div class="section-title">Brush</div>
             <div class="brush-preview-wrap"><canvas id="brushPreviewCanvas" width="234" height="48" aria-label="Live brush preview"></canvas></div>
-            <div class="preset-pills" id="presetPills">
+            <details class="inspector-settings-disclosure">
+              <summary>Brush presets</summary>
+              <div class="preset-pills" id="presetPills">
               <button type="button" class="preset-pill active" data-preset="pencil">Pencil</button>
               <button type="button" class="preset-pill" data-preset="ink">Ink</button>
               <button type="button" class="preset-pill" data-preset="marker">Marker</button>
@@ -205,6 +204,7 @@
               <button type="button" class="preset-pill" data-preset="calligraphy">Nib</button>
               <button type="button" class="preset-pill" data-preset="smudge">Smudge</button>
             </div>
+            </details>
             <div class="field hidden"><label for="brushPreset">Preset</label><select id="brushPreset"><option value="pencil" selected>Pencil</option><option value="ink">Ink pen</option><option value="marker">Marker</option><option value="charcoal">Charcoal</option><option value="airbrush">Airbrush</option><option value="calligraphy">Calligraphy nib</option><option value="smudge">Smudge</option></select></div>
             <div class="hsv-picker-box">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -222,33 +222,40 @@
             <div id="colorSwatches" class="swatches" aria-label="Colour swatches"></div>
             <div class="field"><label for="sizeInput">Size</label><input id="sizeInput" type="range" min="1" max="96" value="5"><output id="sizeOutput">5 px</output></div>
             <div class="field"><label for="brushOpacityInput">Opacity</label><input id="brushOpacityInput" type="range" min="10" max="100" value="100"><output id="brushOpacityOutput">100%</output></div>
-            <div class="field"><label for="eraserSoftnessInput">Eraser softness</label><input id="eraserSoftnessInput" type="range" min="0" max="100" value="0"><output id="eraserSoftnessOutput">0%</output></div>
+            <details class="inspector-settings-disclosure">
+              <summary>Advanced brush settings</summary>
+              <div class="inspector-settings-body"><div class="field"><label for="eraserSoftnessInput">Eraser softness</label><input id="eraserSoftnessInput" type="range" min="0" max="100" value="0"><output id="eraserSoftnessOutput">0%</output></div>
             <div class="field"><label for="stabilizerInput">Stabilizer</label><input id="stabilizerInput" type="range" min="0" max="80" value="20"><output id="stabilizerOutput">20%</output></div>
             <div class="field"><label for="pressureToggle">Stylus pressure</label><input id="pressureToggle" type="checkbox" checked></div>
             <div class="field"><label for="velocityTaperToggle">Velocity taper</label><input id="velocityTaperToggle" type="checkbox" checked></div>
             <div class="field"><label for="textureScatterInput">Texture Scatter</label><input id="textureScatterInput" type="range" min="0" max="100" value="0"><output id="textureScatterOutput">0%</output></div>
             <div class="field"><label for="wetMixingInput">Wet Mixing</label><input id="wetMixingInput" type="range" min="0" max="100" value="0"><output id="wetMixingOutput">0%</output></div>
-            <div class="field"><label for="dualBrushSelect">Dual-Brush Tip</label><select id="dualBrushSelect"><option value="none" selected>None (Standard)</option><option value="grain">Rough Grain</option><option value="fiber">Canvas Fibers</option><option value="dots">Halftone Dots</option></select></div>
+            <div class="field"><label for="dualBrushSelect">Dual-Brush Tip</label><select id="dualBrushSelect"><option value="none" selected>None (Standard)</option><option value="grain">Rough Grain</option><option value="fiber">Canvas Fibers</option><option value="dots">Halftone Dots</option></select></div></div>
+            </details>
           </div>
-          <div class="section">
+          <div class="section" data-tool-scope="bucket" hidden>
             <div class="section-title">Fill &amp; Bucket</div>
             <div class="field"><label for="bucketTolerance">Bucket tolerance</label><input id="bucketTolerance" type="range" min="5" max="80" value="28"><output id="bucketTolOutput">28</output></div>
             <div class="field"><label for="bucketSampleMerged">Sample all layers</label><input id="bucketSampleMerged" type="checkbox" checked></div>
+          </div>
+<div class="section" data-tool-scope="line rectangle ellipse" hidden>
+            <div class="section-title">Shape Fill</div>
             <div class="shape-fill-row"><input id="shapeFill" type="checkbox"><label for="shapeFill">Fill shapes</label><input id="shapeFillColor" type="color" value="#63d7bd" aria-label="Shape fill colour"></div>
             <div class="field"><label for="fillStyle">Style</label><select id="fillStyle"><option value="solid" selected>Solid</option><option value="gradient">Linear gradient</option></select></div>
             <div class="field"><label for="fillEndColor">Gradient end</label><input id="fillEndColor" type="color" value="#245b9b"></div>
             <div class="field"><label for="gradientDirection">Direction</label><select id="gradientDirection"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option><option value="diagonal" selected>Diagonal</option></select></div>
           </div>
-          <div class="section">
+<div class="section" data-tool-scope="select lasso" hidden>
             <div class="section-title">Vector In-Between</div>
             <div class="field"><label for="tweenCount">Insert frames</label><input id="tweenCount" type="range" min="1" max="12" value="3"><output id="tweenCountOutput">3</output></div>
             <div class="field"><label for="tweenEasing">Easing</label><select id="tweenEasing"><option value="ease-in-out" selected>Ease In-Out</option><option value="linear">Linear</option><option value="ease-in">Ease In</option><option value="ease-out">Ease Out</option><option value="bounce">Bounce</option></select></div>
             <div class="layer-controls"><button id="tweenNextBtn" type="button" class="small-action">Tween → Next frame</button></div>
           </div>
-          <div class="section">
+          <div class="section" data-tool-scope="select lasso" hidden>
             <div class="section-title">Selection</div>
             <div id="selectionInfo" class="selection-info">No strokes selected · transform &amp; edit in top canvas bar</div>
           </div>
+          <div class="section tool-options-note" data-tool-scope="text eyedropper pan wand" hidden><div class="section-title">Tool controls</div><p class="muted-note">Quick controls for this tool are shown in the bar above the canvas. Switch to Layers or Scene for project settings.</p></div>
         </div>
         <div id="tabLayers" class="tab-panel">
           <div class="section">
@@ -274,8 +281,8 @@
               <div class="field"><label for="canvasBackground">Paper colour</label><input id="canvasBackground" type="color" value="#ffffff"></div>
             </div>
           </div>
-          <div class="section" data-scene-section="camera">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>2.5D Multiplane Camera</span><span class="chev" aria-hidden="true">▾</span></button></div>
+          <div class="section collapsed" data-scene-section="camera">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>2.5D Multiplane Camera</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <div class="field"><label for="camX">Pan X</label><input id="camX" type="range" min="-480" max="480" value="0"><output id="camXOut">0</output></div>
               <div class="field"><label for="camY">Pan Y</label><input id="camY" type="range" min="-270" max="270" value="0"><output id="camYOut">0</output></div>
@@ -285,26 +292,26 @@
               <div class="layer-controls"><button id="setCamKeyBtn" type="button" class="small-action">Set Keyframe</button><button id="clearCamKeyBtn" type="button" class="small-action danger">Clear Key</button></div>
             </div>
           </div>
-          <div class="section" data-scene-section="rig">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>2D IK Character Rig</span><span class="chev" aria-hidden="true">▾</span></button></div>
+          <div class="section collapsed" data-scene-section="rig">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>2D IK Character Rig</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <div class="layer-controls"><button id="toggleRigBtn" type="button" class="small-action">Toggle Rig</button><button id="mirrorRigBtn" type="button" class="small-action">Mirror</button><button id="copyRigAllBtn" type="button" class="small-action">Copy All</button><button id="resetRigBtn" class="small-action">Reset</button></div>
               <div class="field"><label for="rigSpringToggle">Spring scarf physics</label><input id="rigSpringToggle" type="checkbox" checked></div>
             </div>
           </div>
-          <div class="section" data-scene-section="audio">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>Audio &amp; Lip-Sync</span><span class="chev" aria-hidden="true">▾</span></button><button id="importAudioBtn" type="button" class="small-action">＋ Audio</button></div>
+          <div class="section collapsed" data-scene-section="audio">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>Audio Preview &amp; Mouth Pose</span><span class="chev" aria-hidden="true">▾</span></button></div>
             <div class="section-body">
               <input id="audioFileInput" type="file" accept="audio/*" class="hidden" aria-label="Import audio track">
               <div id="audioStatus" class="muted-note">No audio track loaded.</div>
               <canvas id="waveformCanvas" class="waveform-canvas" width="234" height="38" aria-label="Audio waveform"></canvas>
-              <div class="field"><label for="audioVolume">Volume</label><input id="audioVolume" type="range" min="0" max="100" value="85"><output id="audioVolOut">85%</output></div>
+              <div class="field"><label for="audioVolume">Playback volume</label><input id="audioVolume" type="range" min="0" max="100" value="85"><output id="audioVolOut">85%</output></div>
               <div class="field"><label for="frameVisemeSelect">Mouth viseme</label><select id="frameVisemeSelect"><option value="rest">Rest (Closed)</option><option value="A">A (Open)</option><option value="E">E (Wide)</option><option value="I">I (Narrow)</option><option value="O">O (Round)</option><option value="U">U (Pursed)</option></select></div>
-              <div class="layer-controls"><button id="audioMuteBtn" type="button" class="small-action">Mute</button><button id="autoLipSyncBtn" type="button" class="small-action">Auto Lip-Sync</button><button id="openAudioStripBtn" type="button" class="small-action">Track Strip</button></div>
+              <p class="muted-note">Import, record, mute, trim and run Auto Lip-Sync from the Timeline Audio strip.</p>
             </div>
           </div>
-          <div class="section" data-scene-section="reference">
-            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="true"><span>Reference Guides</span><span class="chev" aria-hidden="true">▾</span></button><button id="importReferenceBtn" class="small-action">＋ Import</button></div>
+          <div class="section collapsed" data-scene-section="reference">
+            <div class="section-title"><button type="button" class="section-toggle" aria-expanded="false"><span>Reference Guides</span><span class="chev" aria-hidden="true">▾</span></button><button id="importReferenceBtn" class="small-action">＋ Import</button></div>
             <div class="section-body">
               <input id="referenceFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" aria-label="Import reference image">
               <div id="referenceList" class="layer-list"></div>
@@ -328,31 +335,54 @@
     <div class="timeline-head">
       <strong>Timeline</strong><span id="timelineSummary" class="status">1 frame</span>
       <div class="scrubber-wrap" title="Scrub frames with live audio grain"><input id="frameScrubber" type="range" min="0" max="0" value="0" aria-label="Timeline scrubber"></div>
-      <button id="loopInBtn" type="button" title="Set loop start to current frame">[ In</button>
-      <button id="loopOutBtn" type="button" title="Set loop end to current frame">Out ]</button>
-      <button id="loopResetBtn" type="button" class="quiet hidden" title="Clear loop range">All</button>
-      <button id="toggleAudioStripBtn" type="button" title="Toggle Timeline Audio Track, Mic Recorder & Trimmer">♪ Audio</button>
-      <button id="toggleTimelineSizeBtn" type="button" class="quiet" title="Compact or expand timeline height">Compact</button>
-      <button id="toggleTimelineCollapseBtn" type="button" class="quiet" title="Collapse or expand timeline height">▼ Timeline</button>
+      <button id="toggleAudioStripBtn" type="button" title="Show audio tracks, recording and lip-sync controls" aria-controls="audioTrackStrip" aria-expanded="false">♪ Audio</button>
       <div class="spacer"></div>
-      <button id="addFrameBtn">＋ Frame</button><button id="duplicateFrameBtn">Duplicate</button><button id="clearFrameBtn" title="Clear active layer on frame or selection">Clear layer</button><button id="deleteFrameBtn" class="danger">Delete</button>
+      <button id="addFrameBtn">＋ Frame</button>
+      <button id="duplicateFrameBtn">Duplicate</button>
+      <details class="timeline-actions-group" id="timelineFrameActions">
+        <summary aria-label="More frame actions">Frame ▾</summary>
+        <div class="timeline-actions-popover">
+          <button id="clearFrameBtn" type="button" title="Clear active layer on frame or selection">Clear layer</button>
+          <button id="deleteFrameBtn" type="button" class="danger">Delete frame</button>
+        </div>
+      </details>
       <button id="loopBtn" class="toggle-on" title="Toggle loop playback">Loop</button>
-      <button id="previousFrameBtn" title="Previous frame"><svg class="ico" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><button id="playBtn" class="play-button">▶ Play</button><button id="nextFrameBtn" title="Next frame"><svg class="ico" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
-    </div>
-    <div id="audioTrackStrip" class="audio-strip hidden" aria-label="Timeline audio tracks">
+      <details class="timeline-actions-group" id="timelineRangeActions">
+        <summary aria-label="Loop range and timeline options">Range ▾</summary>
+        <div class="timeline-actions-popover">
+          <button id="loopInBtn" type="button" title="Set loop start to current frame">Set In</button>
+          <button id="loopOutBtn" type="button" title="Set loop end to current frame">Set Out</button>
+          <button id="loopResetBtn" type="button" class="quiet hidden" title="Clear loop range">Clear Range</button>
+          <button id="toggleTimelineSizeBtn" type="button" class="quiet" title="Compact or expand timeline height">Compact Timeline</button>
+        </div>
+      </details>
+      <button id="previousFrameBtn" title="Previous frame"><svg class="ico" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button id="playBtn" class="play-button">▶ Play</button>
+      <button id="nextFrameBtn" title="Next frame"><svg class="ico" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button id="toggleTimelineCollapseBtn" type="button" class="quiet" title="Collapse or expand timeline">▼ Timeline</button>
+    </div>    <div id="audioTrackStrip" class="audio-strip hidden" role="region" aria-label="Timeline audio tracks">
       <div id="audioTrackTabs" class="audio-track-tabs" role="tablist" aria-label="Audio tracks"></div>
-      <div class="audio-strip-row">
-        <button id="stripImportAudioBtn" type="button">＋ Import</button>
-        <button id="recordAudioBtn" type="button" title="Record voiceover or sound effect with microphone">● Mic</button>
-        <canvas id="timelineWaveformCanvas" class="timeline-waveform" width="600" height="40" aria-label="Timeline audio waveform (click to scrub, drag with Shift to offset)"></canvas>
-        <label>Offset <input id="audioOffsetInput" type="number" min="-120" max="240" step="1" value="0" aria-label="Audio offset frames">f</label>
-        <label>Start <input id="audioTrimStartInput" type="range" min="0" max="100" value="0" aria-label="Audio trim start"></label>
-        <label>End <input id="audioTrimEndInput" type="range" min="0" max="100" value="100" aria-label="Audio trim end"></label>
-        <label>Vol <input id="stripAudioVolInput" type="range" min="0" max="100" value="85" aria-label="Track volume"></label>
-        <button id="stripLipSyncBtn" type="button">Auto Lip-Sync</button>
-        <button id="stripMuteBtn" type="button">Mute</button>
-        <button id="stripRemoveAudioBtn" type="button" class="danger" title="Remove active audio track" aria-label="Remove audio track">✕</button>
-      </div>
+      <section class="audio-strip-group" aria-label="Audio source and placement">
+        <div class="audio-strip-group-label">SOURCE &amp; PLACEMENT</div>
+        <div class="audio-strip-row audio-source-row">
+          <button id="stripImportAudioBtn" type="button">＋ Import</button>
+          <button id="recordAudioBtn" type="button" title="Record voiceover or sound effect with microphone">● Mic</button>
+          <button id="stripPlaceAtPlayheadBtn" type="button" title="Place the active audio clip at the current animation frame" disabled>Place at Playhead</button>
+          <canvas id="timelineWaveformCanvas" class="timeline-waveform" width="600" height="40" aria-label="Timeline audio waveform (click to scrub, drag with Shift to offset)"></canvas>
+        </div>
+      </section>
+      <section class="audio-strip-group" aria-label="Audio clip settings">
+        <div class="audio-strip-group-label">CLIP SETTINGS</div>
+        <div class="audio-strip-row audio-edit-row">
+          <label>Offset <input id="audioOffsetInput" type="number" min="-240" max="480" step="1" value="0" aria-label="Audio offset frames">f</label>
+          <label>Start <input id="audioTrimStartInput" type="range" min="0" max="100" value="0" aria-label="Audio trim start"></label>
+          <label>End <input id="audioTrimEndInput" type="range" min="0" max="100" value="100" aria-label="Audio trim end"></label>
+          <label>Volume <input id="stripAudioVolInput" type="range" min="0" max="100" value="85" aria-label="Track volume"></label>
+          <button id="stripLipSyncBtn" type="button">Auto Lip-Sync</button>
+          <button id="stripMuteBtn" type="button">Mute</button>
+          <button id="stripRemoveAudioBtn" type="button" class="danger" title="Remove active audio track" aria-label="Remove audio track">✕</button>
+        </div>
+      </section>
     </div>
     <div id="framesStrip" class="frames-strip" aria-label="Animation frames"></div>
     <div id="xsheetPanel" class="xsheet-panel hidden" aria-label="Multi-track X-Sheet dope grid"></div>

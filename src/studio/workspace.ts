@@ -29,7 +29,7 @@ export const WORKSPACE_PRESETS: readonly WorkspaceLayoutConfig[] = [
   {
     id: "animation",
     label: "Animation (Default)",
-    description: "Balanced timeline strip, brush/layers inspector, and full scene controls.",
+    description: "Clean starting layout with essential frame settings; advanced scene controls stay collapsed.",
     inspectorOpen: true,
     inspectorTab: "draw",
     inspectorStacked: false,
@@ -37,7 +37,7 @@ export const WORKSPACE_PRESETS: readonly WorkspaceLayoutConfig[] = [
     xsheetOpen: false,
     audioStripOpen: false,
     focusMode: false,
-    expandedSceneSections: ["frame", "camera", "rig", "audio", "reference"],
+    expandedSceneSections: ["frame"],
   },
   {
     id: "drawing",
