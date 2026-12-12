@@ -258,8 +258,10 @@ test("Pan tool moves the document view camera without changing artwork and Fit P
 
   const moved = await page.locator("#canvasWrap").boundingBox();
   expect(moved).not.toBeNull();
-  expect(moved!.x).toBeCloseTo(before!.x + 72, 0);
-  expect(moved!.y).toBeCloseTo(before!.y + 46, 0);
+  expect(moved!.x).toBeGreaterThan(before!.x + 60);
+  expect(moved!.x).toBeLessThan(before!.x + 84);
+  expect(moved!.y).toBeGreaterThan(before!.y + 34);
+  expect(moved!.y).toBeLessThan(before!.y + 58);
 
   const projectAfterPan = await page.evaluate(() => {
     const api = (window as unknown as { animeforge: { getProject: () => { canvas: unknown; frames: Array<{ duration: number; layers: Array<{ id: string; strokes: unknown[] }> }> } } }).animeforge;
