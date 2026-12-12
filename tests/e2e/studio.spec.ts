@@ -334,14 +334,165 @@ test("sample project can be saved and imported without losing its frames", async
   const manifest = JSON.parse(entries.get("animeforge-manifest.json")!.toString("utf8"));
   const project = JSON.parse(entries.get("project.json")!.toString("utf8"));
   expect(manifest.format).toBe("animeforge.project-package");
-  expect(manifest.version).toBe(1);
+  expect(manifest.version).toBe(2);
+  expect(manifest.artworkAssets).toEqual([]);
   expect(project.schema).toBe("animeforge.drawing-project");
+  expect(project.schema_version).toBe(2);
+  expect(project.rasterAssets).toEqual([]);
+  expect(project.rasterCels).toEqual([]);
   expect(project.frames).toHaveLength(8);
 
   await page.locator("#fileMenuBtn").click();
   await page.locator("#openProjectBtn").click();
   await page.locator("#openProjectInput").setInputFiles(filePath!);
   await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+});
+
+test("legacy Milo Morning Sprint project imports, plays, saves and reopens with all artwork intact", async ({ page }) => {
+  const compatibilityProjectPath = process.env.ANIMEFORGE_COMPAT_PROJECT;
+  test.skip(!compatibilityProjectPath, "Set ANIMEFORGE_COMPAT_PROJECT to the exact Milo-Morning-Sprint.animeforge file to run this compatibility gate.");
+
+  await page.goto("/?autostart=1");
+  const input = page.locator("#openProjectInput");
+  await input.setInputFiles(compatibilityProjectPath!);
+
+  await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+  const originalState = await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    return {
+      schemaVersion: project.schema_version,
+      frames: project.frames.length,
+      layerIds: project.frames[0].layers.map((layer: any) => layer.id),
+      strokeCounts: project.frames.map((frame: any) => frame.layers.map((layer: any) => layer.strokes.length)),
+      strokePointCounts: project.frames.map((frame: any) => frame.layers.map((layer: any) => layer.strokes.reduce((sum: number, stroke: any) => sum + (stroke.points?.length || 0), 0))),
+    };
+  });
+  expect(originalState.schemaVersion).toBe(2);
+  expect(originalState.frames).toBe(8);
+  expect(originalState.layerIds).toHaveLength(7);
+
+  await page.locator("#playBtn").click();
+  await expect.poll(async () => page.locator("#currentFrameLabel").innerText(), { timeout: 5_000 }).not.toBe("1 / 8");
+  await page.locator("#playBtn").click();
+  await expect(page.locator("#playBtn")).toContainText("Play");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#saveProjectBtn").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename().endsWith(".animeforge")).toBe(true);
+  const savedPath = await download.path();
+  expect(savedPath).not.toBeNull();
+
+  const savedEntries = readStoredZipEntries(await readFile(savedPath!));
+  const manifest = JSON.parse(savedEntries.get("animeforge-manifest.json")!.toString("utf8"));
+  const savedProject = JSON.parse(savedEntries.get("project.json")!.toString("utf8"));
+  expect(manifest.version).toBe(2);
+  expect(manifest.artworkAssets).toEqual([]);
+  expect(savedProject.schema_version).toBe(2);
+  expect(savedProject.frames).toHaveLength(8);
+  expect(savedProject.frames.map((frame: any) => frame.layers.map((layer: any) => layer.strokes.length))).toEqual(originalState.strokeCounts);
+  expect(savedProject.frames.map((frame: any) => frame.layers.map((layer: any) => layer.strokes.reduce((sum: number, stroke: any) => sum + (stroke.points?.length || 0), 0)))).toEqual(originalState.strokePointCounts);
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#openProjectBtn").click();
+  await input.setInputFiles(savedPath!);
+  await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 8");
+  const reopenedState = await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    return {
+      schemaVersion: project.schema_version,
+      frames: project.frames.length,
+      layerIds: project.frames[0].layers.map((layer: any) => layer.id),
+      strokeCounts: project.frames.map((frame: any) => frame.layers.map((layer: any) => layer.strokes.length)),
+    };
+  });
+  expect(reopenedState.schemaVersion).toBe(2);
+  expect(reopenedState.frames).toBe(8);
+  expect(reopenedState.layerIds).toEqual(originalState.layerIds);
+  expect(reopenedState.strokeCounts).toEqual(originalState.strokeCounts);
+});
+
+test("transparent PNG artwork is shared, held, saved and restored from a portable project", async ({ page }, testInfo) => {
+  await page.goto("/?autostart=1");
+  await page.locator("#addFrameBtn").click();
+  await page.locator("#addFrameBtn").click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("3 / 3");
+
+  const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFUlEQVR42mO8o6HxnwEJMDGgAcICAI8gAjNpijgmAAAAAElFTkSuQmCC";
+  const pngPath = testInfo.outputPath("tiny-raster-artwork.png");
+  await writeFile(pngPath, Buffer.from(pngBase64, "base64"));
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#importArtworkBtn").click();
+  await page.locator("#importArtworkInput").setInputFiles(pngPath);
+
+  await expect.poll(async () => page.evaluate(() => (window as any).animeforge.getProject().rasterAssets?.length || 0)).toBe(1);
+  await page.locator("#addFrameBtn").click();
+  await expect(page.locator("#currentFrameLabel")).toHaveText("4 / 4");
+  const beforeSave = await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    const layers = project.frames.map((frame: any) => frame.layers.find((layer: any) => layer.name === "Imported Artwork"));
+    return {
+      frameCount: project.frames.length,
+      assetCount: project.rasterAssets.length,
+      celCount: project.rasterCels.length,
+      allFramesShareOneCel: layers.every((layer: any) => layer?.rasterCelId === layers[0]?.rasterCelId),
+      layerHeldOnNewFrames: layers[0]?.holdOnBlankFrame,
+      assetSize: project.rasterAssets[0]?.size,
+      assetWidth: project.rasterAssets[0]?.width,
+      assetHeight: project.rasterAssets[0]?.height,
+    };
+  });
+  expect(beforeSave).toEqual({
+    frameCount: 4,
+    assetCount: 1,
+    celCount: 1,
+    allFramesShareOneCel: true,
+    layerHeldOnNewFrames: true,
+    assetSize: 78,
+    assetWidth: 4,
+    assetHeight: 4,
+  });
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#saveProjectBtn").click();
+  const download = await downloadPromise;
+  const savedPath = await download.path();
+  expect(savedPath).not.toBeNull();
+
+  const entries = readStoredZipEntries(await readFile(savedPath!));
+  const manifest = JSON.parse(entries.get("animeforge-manifest.json")!.toString("utf8"));
+  const savedProject = JSON.parse(entries.get("project.json")!.toString("utf8"));
+  expect(manifest.version).toBe(2);
+  expect(manifest.artworkAssets).toHaveLength(1);
+  expect(savedProject.rasterAssets).toHaveLength(1);
+  expect(savedProject.rasterCels).toHaveLength(1);
+  const artworkPath = manifest.artworkAssets[0].path;
+  expect(artworkPath).toBe("assets/artwork/" + savedProject.rasterAssets[0].id + ".png");
+  expect(entries.get(artworkPath)).toEqual(Buffer.from(pngBase64, "base64"));
+
+  await page.locator("#fileMenuBtn").click();
+  await page.locator("#openProjectBtn").click();
+  await page.locator("#openProjectInput").setInputFiles(savedPath!);
+  await expect(page.locator("#currentFrameLabel")).toHaveText("1 / 4");
+  const afterOpen = await page.evaluate(() => {
+    const project = (window as any).animeforge.getProject();
+    const layers = project.frames.map((frame: any) => frame.layers.find((layer: any) => layer.name === "Imported Artwork"));
+    return {
+      frames: project.frames.length,
+      assets: project.rasterAssets.length,
+      cels: project.rasterCels.length,
+      sharedCel: layers.every((layer: any) => layer?.rasterCelId === layers[0]?.rasterCelId),
+      hold: layers[0]?.holdOnBlankFrame,
+    };
+  });
+  expect(afterOpen).toEqual({
+    frames: 4,
+    assets: 1,
+    cels: 1,
+    sharedCel: true,
+    hold: true,
+  });
 });
 
 test("opening a project file confirms before replacing unsaved edits", async ({ page }, testInfo) => {
@@ -986,7 +1137,7 @@ test("project-wide audio memory budget rejects an import without replacing exist
   await expect(tabs.nth(0)).toContainText("first-memory-track.wav");
   const storedCount = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("animeforge-studio-db", 2);
+      const request = indexedDB.open("animeforge-studio-db");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -1018,7 +1169,7 @@ test("over-budget restored audio is clearly deferred and can be prioritized with
       records.push({ assetId, name: `${assetId}.wav`, mimeType: "audio/wav", size: blob.size, sha256, createdAt: now, updatedAt: now, blob });
     }
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("animeforge-studio-db", 2);
+      const request = indexedDB.open("animeforge-studio-db");
       request.onupgradeneeded = () => {
         const upgradeDb = request.result;
         if (!upgradeDb.objectStoreNames.contains("projects")) upgradeDb.createObjectStore("projects", { keyPath: "project_id" });

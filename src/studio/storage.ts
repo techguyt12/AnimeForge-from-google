@@ -4,15 +4,18 @@ import type { AudioAssetRecord, NewAudioAsset } from "./domain/audioAsset";
 import { summarizeLibraryProjectRecord } from "./domain/projectLibrary";
 import type { LibraryProjectRecord, LibraryProjectSummary } from "./domain/projectLibrary";
 import { validateStudioProject } from "./domain/projectValidation";
+import { MAX_RASTER_ASSET_BYTES, MAX_PROJECT_RASTER_BYTES, parseRasterArtworkAssetRecord } from "./domain/rasterAnimation";
+import type { RasterArtworkAssetRecord, NewRasterArtworkAsset } from "./domain/rasterAnimation";
 
 export { MAX_AUDIO_ASSET_BYTES } from "./domain/audioAsset";
 export type { AudioAssetRecord, NewAudioAsset } from "./domain/audioAsset";
 export type { LibraryProjectSummary } from "./domain/projectLibrary";
 
 const DB_NAME = "animeforge-studio-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_PROJECTS = "projects";
 const STORE_AUDIO_ASSETS = "audioAssets";
+const STORE_RASTER_ASSETS = "rasterAssets";
 
 export const MAX_DECODED_AUDIO_BYTES = 96 * 1024 * 1024;
 export const MAX_PROJECT_DECODED_AUDIO_BYTES = 128 * 1024 * 1024;
@@ -33,6 +36,10 @@ function openStudioDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_AUDIO_ASSETS)) {
         const store = db.createObjectStore(STORE_AUDIO_ASSETS, { keyPath: "assetId" });
+        store.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_RASTER_ASSETS)) {
+        const store = db.createObjectStore(STORE_RASTER_ASSETS, { keyPath: "id" });
         store.createIndex("updatedAt", "updatedAt", { unique: false });
       }
     };
@@ -172,6 +179,152 @@ export async function saveAudioAssets(assets: NewAudioAsset[]): Promise<void> {
     } catch (error) {
       throw conflictError || error;
     }
+  } finally {
+    db.close();
+  }
+}
+
+export async function createRasterArtworkAssetRecord(
+  blob: Blob,
+  name: string,
+  id: string,
+  width: number,
+  height: number
+): Promise<NewRasterArtworkAsset> {
+  if (!(blob instanceof Blob) || blob.size <= 0 || blob.size > MAX_RASTER_ASSET_BYTES) {
+    throw new Error("Artwork images must be between 1 byte and 16 MiB.");
+  }
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) {
+    throw new Error("The raster artwork asset ID is invalid.");
+  }
+  const mimeType = String(blob.type || "").split(";")[0].toLowerCase();
+  if (mimeType !== "image/png" && mimeType !== "image/webp") {
+    throw new Error("Only PNG and WebP artwork can be stored as raster animation assets.");
+  }
+  if (
+    !Number.isInteger(width) || !Number.isInteger(height) ||
+    width < 1 || height < 1 || width > 3840 || height > 2160 ||
+    width * height > 8294400
+  ) {
+    throw new Error("Raster artwork dimensions exceed the supported canvas budget.");
+  }
+  const now = new Date().toISOString();
+  const record: NewRasterArtworkAsset = {
+    id,
+    name: (name.trim() || "AI artwork").slice(0, 180),
+    mimeType,
+    width,
+    height,
+    size: blob.size,
+    sha256: await sha256Blob(blob),
+    createdAt: now,
+    updatedAt: now,
+    blob,
+  };
+  if (!parseRasterArtworkAssetRecord(record)) {
+    throw new Error("The raster artwork asset record did not pass validation.");
+  }
+  return record;
+}
+
+export async function saveRasterArtworkAssets(assets: NewRasterArtworkAsset[]): Promise<void> {
+  if (!Array.isArray(assets)) throw new Error("The project package contains an invalid raster artwork asset list.");
+  if (!assets.length) return;
+  const ids = new Set<string>();
+  const validatedAssets: RasterArtworkAssetRecord[] = [];
+  let totalBytes = 0;
+  for (const value of assets) {
+    const asset = parseRasterArtworkAssetRecord(value);
+    if (!asset) throw new Error("A raster artwork asset is invalid or damaged.");
+    if (ids.has(asset.id)) throw new Error("The project contains a duplicate raster artwork asset ID.");
+    ids.add(asset.id);
+    totalBytes += asset.size;
+    if (totalBytes > MAX_PROJECT_RASTER_BYTES) {
+      throw new Error("Raster artwork exceeds the 128 MiB project asset budget.");
+    }
+    validatedAssets.push(asset);
+  }
+  const db = await openStudioDb();
+  let conflictError: Error | null = null;
+  try {
+    const tx = db.transaction(STORE_RASTER_ASSETS, "readwrite");
+    const completed = waitForTransaction(tx, "Failed to store project raster artwork.");
+    const store = tx.objectStore(STORE_RASTER_ASSETS);
+    for (const asset of validatedAssets) {
+      const request = store.get(asset.id);
+      request.onsuccess = () => {
+        const existing = parseRasterArtworkAssetRecord(request.result);
+        if (existing && existing.sha256 !== asset.sha256) {
+          conflictError = new Error("Raster artwork asset ID conflict. The existing file was preserved.");
+          try { tx.abort(); } catch { /* Transaction may already be aborting. */ }
+          return;
+        }
+        try {
+          store.put(asset);
+        } catch (error) {
+          conflictError = error instanceof Error ? error : new Error("Failed to store project raster artwork.");
+          try { tx.abort(); } catch { /* Transaction may already be aborting. */ }
+        }
+      };
+    }
+    try {
+      await completed;
+    } catch (error) {
+      throw conflictError || error;
+    }
+  } finally {
+    db.close();
+  }
+}
+
+export async function getRasterArtworkAsset(id: string): Promise<RasterArtworkAssetRecord | null> {
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) return null;
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction(STORE_RASTER_ASSETS, "readonly");
+    const completed = waitForTransaction(tx, "Could not finish reading stored raster artwork.");
+    const request = tx.objectStore(STORE_RASTER_ASSETS).get(id);
+    const result = await new Promise<RasterArtworkAssetRecord | null>((resolve, reject) => {
+      request.onsuccess = () => resolve(parseRasterArtworkAssetRecord(request.result));
+      request.onerror = () => reject(request.error || new Error("Could not read stored raster artwork."));
+    });
+    await completed;
+    return result;
+  } finally {
+    db.close();
+  }
+}
+
+export async function getRasterArtworkAssets(ids: readonly string[]): Promise<RasterArtworkAssetRecord[]> {
+  const uniqueIds = [...new Set((ids || []).filter((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id)))];
+  if (!uniqueIds.length) return [];
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction(STORE_RASTER_ASSETS, "readonly");
+    const completed = waitForTransaction(tx, "Could not finish reading stored raster artwork.");
+    const store = tx.objectStore(STORE_RASTER_ASSETS);
+    const records = await Promise.all(uniqueIds.map((id) => new Promise<RasterArtworkAssetRecord | null>((resolve, reject) => {
+      const request = store.get(id);
+      request.onsuccess = () => resolve(parseRasterArtworkAssetRecord(request.result));
+      request.onerror = () => reject(request.error || new Error("Could not read stored raster artwork."));
+    })));
+    await completed;
+    return records.filter((record): record is RasterArtworkAssetRecord => record !== null);
+  } finally {
+    db.close();
+  }
+}
+
+export async function deleteRasterArtworkAsset(id: string): Promise<void> {
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) {
+    throw new Error("The raster artwork asset ID is invalid.");
+  }
+  const db = await openStudioDb();
+  try {
+    const tx = db.transaction(STORE_RASTER_ASSETS, "readwrite");
+    const completed = waitForTransaction(tx, "Failed to remove an uncommitted raster artwork asset.");
+    tx.objectStore(STORE_RASTER_ASSETS).delete(id);
+    await completed;
   } finally {
     db.close();
   }

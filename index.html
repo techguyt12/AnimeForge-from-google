@@ -36,6 +36,8 @@
           <button id="newProjectBtn" type="button" role="menuitem"><span>New Project</span><span class="menu-hint">Blank</span></button>
           <button id="sampleProjectBtn" type="button" role="menuitem"><span>Open Sample</span><span class="menu-hint">8 frames</span></button>
           <button id="openProjectBtn" type="button" role="menuitem"><span>Open File…</span><span class="menu-hint">.animeforge / .json</span></button>
+          <button id="importArtworkBtn" type="button" role="menuitem"><span>Import Artwork Sequence…</span><span class="menu-hint">PNG / WebP</span></button>
+          <button id="importSpriteSheetBtn" type="button" role="menuitem"><span>Import Sprite Sheet…</span><span class="menu-hint">PNG / WebP atlas</span></button>
           <div class="menu-sep"></div>
           <button id="libraryBtn" type="button" role="menuitem"><span>Project Library</span><span class="menu-hint">IndexedDB</span></button>
         </div>
@@ -80,6 +82,7 @@
           <button id="exportSequenceBtn" type="button" role="menuitem"><span>PNG Sequence</span><span class="menu-hint">ZIP</span></button>
           <button id="exportSvgSeqBtn" type="button" role="menuitem"><span>Vector SVG Sequence</span><span class="menu-hint">ZIP</span></button>
           <button id="exportSpriteBtn" type="button" role="menuitem"><span>Sprite Sheet + Atlas</span><span class="menu-hint">ZIP</span></button>
+          <button id="exportContactSheetBtn" type="button" role="menuitem"><span>Frame Contact Sheets</span><span class="menu-hint">ZIP · PNG pages</span></button>
           <div class="menu-sep"></div>
           <button id="exportGifBtn" type="button" role="menuitem"><span>Animated GIF</span><span class="menu-hint">GIF</span></button>
           <button id="exportMp4Btn" type="button" role="menuitem"><span>MP4 Video + Audio</span><span class="menu-hint">MP4</span></button>
@@ -89,6 +92,8 @@
       <button id="settingsHubMenuBtn" type="button" class="topbar-icon-btn" title="Settings" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button>
     </div>
     <input id="openProjectInput" type="file" accept=".json,.animeforge,application/json,application/zip" class="hidden">
+    <input id="importArtworkInput" type="file" accept="image/png,image/webp,.png,.webp" multiple class="hidden">
+    <input id="importSpriteSheetInput" type="file" accept="image/png,image/webp,.png,.webp" class="hidden">
   </header>
   <main class="workspace">
     <aside class="toolbar" aria-label="Drawing tools">
@@ -343,6 +348,9 @@
         <summary aria-label="More frame actions">Frame ▾</summary>
         <div class="timeline-actions-popover">
           <button id="clearFrameBtn" type="button" title="Clear active layer on frame or selection">Clear layer</button>
+          <button id="holdLayerExposureBtn" type="button" aria-pressed="false" title="Keep this layer visible when adding blank frames">Hold on new frames</button>
+          <button id="insertWalkCycleBtn" type="button" title="Insert an eight-pose walk guide using the IK rig">Insert Walk Cycle Guide</button>
+          <button id="insertRunCycleBtn" type="button" title="Insert an eight-pose run guide using the IK rig">Insert Run Cycle Guide</button>
           <button id="deleteFrameBtn" type="button" class="danger">Delete frame</button>
         </div>
       </details>
