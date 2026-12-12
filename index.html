@@ -362,19 +362,27 @@
       <button id="toggleTimelineCollapseBtn" type="button" class="quiet" title="Collapse or expand timeline">▼ Timeline</button>
     </div>    <div id="audioTrackStrip" class="audio-strip hidden" role="region" aria-label="Timeline audio tracks">
       <div id="audioTrackTabs" class="audio-track-tabs" role="tablist" aria-label="Audio tracks"></div>
-      <div class="audio-strip-row">
-        <button id="stripImportAudioBtn" type="button">＋ Import</button>
-        <button id="recordAudioBtn" type="button" title="Record voiceover or sound effect with microphone">● Mic</button>
-        <button id="stripPlaceAtPlayheadBtn" type="button" title="Place the active audio clip at the current animation frame" disabled>Place at Playhead</button>
-        <canvas id="timelineWaveformCanvas" class="timeline-waveform" width="600" height="40" aria-label="Timeline audio waveform (click to scrub, drag with Shift to offset)"></canvas>
-        <label>Offset <input id="audioOffsetInput" type="number" min="-240" max="480" step="1" value="0" aria-label="Audio offset frames">f</label>
-        <label>Start <input id="audioTrimStartInput" type="range" min="0" max="100" value="0" aria-label="Audio trim start"></label>
-        <label>End <input id="audioTrimEndInput" type="range" min="0" max="100" value="100" aria-label="Audio trim end"></label>
-        <label>Vol <input id="stripAudioVolInput" type="range" min="0" max="100" value="85" aria-label="Track volume"></label>
-        <button id="stripLipSyncBtn" type="button">Auto Lip-Sync</button>
-        <button id="stripMuteBtn" type="button">Mute</button>
-        <button id="stripRemoveAudioBtn" type="button" class="danger" title="Remove active audio track" aria-label="Remove audio track">✕</button>
-      </div>
+      <section class="audio-strip-group" aria-label="Audio source and placement">
+        <div class="audio-strip-group-label">SOURCE &amp; PLACEMENT</div>
+        <div class="audio-strip-row audio-source-row">
+          <button id="stripImportAudioBtn" type="button">＋ Import</button>
+          <button id="recordAudioBtn" type="button" title="Record voiceover or sound effect with microphone">● Mic</button>
+          <button id="stripPlaceAtPlayheadBtn" type="button" title="Place the active audio clip at the current animation frame" disabled>Place at Playhead</button>
+          <canvas id="timelineWaveformCanvas" class="timeline-waveform" width="600" height="40" aria-label="Timeline audio waveform (click to scrub, drag with Shift to offset)"></canvas>
+        </div>
+      </section>
+      <section class="audio-strip-group" aria-label="Audio clip settings">
+        <div class="audio-strip-group-label">CLIP SETTINGS</div>
+        <div class="audio-strip-row audio-edit-row">
+          <label>Offset <input id="audioOffsetInput" type="number" min="-240" max="480" step="1" value="0" aria-label="Audio offset frames">f</label>
+          <label>Start <input id="audioTrimStartInput" type="range" min="0" max="100" value="0" aria-label="Audio trim start"></label>
+          <label>End <input id="audioTrimEndInput" type="range" min="0" max="100" value="100" aria-label="Audio trim end"></label>
+          <label>Volume <input id="stripAudioVolInput" type="range" min="0" max="100" value="85" aria-label="Track volume"></label>
+          <button id="stripLipSyncBtn" type="button">Auto Lip-Sync</button>
+          <button id="stripMuteBtn" type="button">Mute</button>
+          <button id="stripRemoveAudioBtn" type="button" class="danger" title="Remove active audio track" aria-label="Remove audio track">✕</button>
+        </div>
+      </section>
     </div>
     <div id="framesStrip" class="frames-strip" aria-label="Animation frames"></div>
     <div id="xsheetPanel" class="xsheet-panel hidden" aria-label="Multi-track X-Sheet dope grid"></div>
