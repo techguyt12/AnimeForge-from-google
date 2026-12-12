@@ -1104,3 +1104,77 @@ body[data-active-tool="rig"] .context-bar {
   transition: none !important;
   will-change: transform;
 }
+
+
+/* Audio panel is organised by task: add/position first, then edit the selected clip. */
+.audio-strip {
+  gap: 9px;
+  padding: 9px 11px 10px;
+}
+.audio-strip-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.audio-strip-group-label {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: .65px;
+}
+.audio-source-row {
+  min-height: 46px;
+  gap: 6px;
+}
+.audio-source-row .timeline-waveform {
+  flex: 1 1 280px;
+  min-width: 230px;
+  height: 44px;
+}
+.audio-edit-row {
+  min-height: 34px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.audio-edit-row label {
+  gap: 5px;
+}
+.audio-edit-row input[type="range"] {
+  width: 72px;
+}
+.audio-edit-row #audioOffsetInput {
+  width: 58px;
+}
+.audio-edit-row #stripLipSyncBtn {
+  border-color: rgba(82,226,190,.32);
+  background: var(--accent-soft);
+  color: var(--accent2);
+}
+.audio-edit-row #stripRemoveAudioBtn {
+  min-width: 30px;
+}
+@media (max-width: 768px) {
+  .audio-strip {
+    gap: 8px;
+    padding: 8px;
+  }
+  .audio-source-row {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  .audio-source-row .timeline-waveform {
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+  }
+  .audio-edit-row {
+    flex-wrap: nowrap;
+    min-height: 36px;
+  }
+}
