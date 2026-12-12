@@ -875,36 +875,52 @@ body[data-active-tool="rig"] .context-bar {
 }
 
 
-/* Narrow timeline: use a one-row horizontal grid so controls cannot wrap over frame cells. */
+/* Folded-phone timeline: two fixed rows keep primary actions visible without covering frames. */
 @media (max-width: 380px) {
   .timeline {
-    grid-template-rows: 44px minmax(0, 1fr) 22px !important;
+    grid-template-rows: 68px minmax(0, 1fr) 22px !important;
   }
   .timeline-head {
-    display: grid !important;
-    grid-auto-flow: column;
-    grid-auto-columns: max-content;
-    grid-template-rows: 44px;
-    align-items: center;
+    display: flex !important;
+    flex-flow: row wrap !important;
     align-content: center;
-    height: 44px;
-    min-height: 44px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 3px 4px;
+    height: 68px;
+    min-height: 68px;
     min-width: 0;
+    padding: 3px 6px;
     box-sizing: border-box;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
+    overflow: hidden !important;
     white-space: nowrap;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
   }
-  .timeline-head::-webkit-scrollbar {
-    display: none;
-  }
-  .timeline-head .spacer {
-    display: none;
+  .timeline-head .spacer,
+  .timeline-head .scrubber-wrap,
+  .timeline-head #timelineSummary {
+    display: none !important;
   }
   .timeline-head > * {
-    min-width: max-content;
+    flex: 0 0 auto;
     align-self: center;
+    min-width: 0;
+  }
+  .timeline-head strong { order: 0; font-size: 11px; }
+  .timeline-head #toggleAudioStripBtn { order: 1; }
+  .timeline-head #addFrameBtn { order: 2; }
+  .timeline-head #duplicateFrameBtn { order: 3; }
+  .timeline-head #playBtn { order: 4; }
+  .timeline-head #previousFrameBtn { order: 5; }
+  .timeline-head #nextFrameBtn { order: 6; }
+  .timeline-head #timelineFrameActions { order: 7; }
+  .timeline-head #loopBtn { order: 8; }
+  .timeline-head #timelineRangeActions { order: 9; }
+  .timeline-head #toggleTimelineCollapseBtn { order: 10; }
+  .timeline-head button,
+  .timeline-head .timeline-actions-group > summary {
+    min-height: 29px;
+    height: 29px;
+    padding: 3px 5px;
+    font-size: 9.5px;
   }
 }
