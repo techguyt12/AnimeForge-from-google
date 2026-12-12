@@ -227,6 +227,58 @@ test("Studio presents a labelled primary rail and compact Stage controls", async
   await expect(page.locator("#stageViewGroup #rotateAngleBtn")).toBeVisible();
 });
 
+
+test("Pan tool moves the document view camera without changing artwork and Fit Page recentres it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  const before = await page.locator("#canvasWrap").boundingBox();
+  expect(before).not.toBeNull();
+  const projectBefore = await page.evaluate(() => {
+    const api = (window as unknown as { animeforge: { getProject: () => { canvas: unknown; frames: Array<{ duration: number; layers: Array<{ id: string; strokes: unknown[] }> }> } } }).animeforge;
+    const project = api.getProject();
+    return JSON.stringify({
+      canvas: project.canvas,
+      frames: project.frames.map(frame => ({
+        duration: frame.duration,
+        layers: frame.layers.map(layer => ({ id: layer.id, strokes: layer.strokes })),
+      })),
+    });
+  });
+
+  await page.locator('.toolbar [data-tool="pan"]').click();
+  const startX = before!.x + before!.width / 2;
+  const startY = before!.y + before!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 72, startY + 46, { steps: 5 });
+  await page.mouse.up();
+
+  const moved = await page.locator("#canvasWrap").boundingBox();
+  expect(moved).not.toBeNull();
+  expect(moved!.x).toBeCloseTo(before!.x + 72, 0);
+  expect(moved!.y).toBeCloseTo(before!.y + 46, 0);
+
+  const projectAfterPan = await page.evaluate(() => {
+    const api = (window as unknown as { animeforge: { getProject: () => { canvas: unknown; frames: Array<{ duration: number; layers: Array<{ id: string; strokes: unknown[] }> }> } } }).animeforge;
+    const project = api.getProject();
+    return JSON.stringify({
+      canvas: project.canvas,
+      frames: project.frames.map(frame => ({
+        duration: frame.duration,
+        layers: frame.layers.map(layer => ({ id: layer.id, strokes: layer.strokes })),
+      })),
+    });
+  });
+  expect(projectAfterPan).toBe(projectBefore);
+
+  await page.locator("#zoomFitBtn").click();
+  const fitted = await page.locator("#canvasWrap").boundingBox();
+  expect(fitted).not.toBeNull();
+  expect(fitted!.x).toBeCloseTo(before!.x, 0);
+  expect(fitted!.y).toBeCloseTo(before!.y, 0);
+});
+
 test("Studio boots without page errors and exposes its primary workspace", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -609,6 +661,50 @@ test("Opening Audio controls does not move or resize the canvas and timeline", a
     await expect(page.locator("#audioTrackStrip")).toBeHidden();
     await expect(audioButton).toHaveAttribute("aria-expanded", "false");
   }
+});
+
+
+test("Imported audio appears on the main timeline and can be placed and dragged", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?autostart=1");
+
+  await page.locator("#audioFileInput").setInputFiles({
+    name: "timeline-placement.wav",
+    mimeType: "audio/wav",
+    buffer: createTestWav(520, 0.6),
+  });
+
+  const lane = page.locator('#framesStrip .timeline-audio-row');
+  await expect(lane).toHaveCount(1);
+  const clip = lane.locator(".timeline-audio-clip");
+  await expect(clip).toBeVisible();
+  await expect(clip).toContainText("timeline-placement.wav");
+  await expect(page.locator("#stripPlaceAtPlayheadBtn")).toBeEnabled();
+
+  // Put the playhead on the third frame, then place the clip there.
+  await page.locator("#addFrameBtn").click();
+  await page.locator("#addFrameBtn").click();
+  await page.locator("#stripPlaceAtPlayheadBtn").click();
+  await expect(clip).toHaveAttribute("data-offset-frames", "2");
+  await expect(page.locator("#audioOffsetInput")).toHaveValue("2");
+
+  // Drag the visible waveform clip one frame farther along the timeline.
+  const box = await clip.boundingBox();
+  expect(box).not.toBeNull();
+  const startX = box!.x + box!.width / 2;
+  const startY = box!.y + box!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 88, startY, { steps: 4 });
+  await page.mouse.up();
+
+  const placedOffset = Number(await clip.getAttribute("data-offset-frames"));
+  expect(placedOffset).toBeGreaterThan(2);
+  const projectOffset = await page.evaluate(() => {
+    const api = (window as unknown as { animeforge: { getProject: () => { audioTracks: Array<{ offsetFrames: number }> } } }).animeforge;
+    return api.getProject().audioTracks[0]?.offsetFrames;
+  });
+  expect(projectOffset).toBe(placedOffset);
 });
 
 test("audio import reports IndexedDB quota failure without replacing existing media", async ({ page }) => {
