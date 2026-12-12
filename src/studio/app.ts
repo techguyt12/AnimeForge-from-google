@@ -1422,8 +1422,8 @@ import type { StudioSelectionState } from "./domain/selection.ts";
           event.stopPropagation();
           activeTrackId=track.id;
           syncLoadedAudioBuffer();
-          row.classList.add("active-audio-track");
-          label.classList.add("active");
+          strip.querySelectorAll(".timeline-audio-row").forEach(element=>element.classList.toggle("active-audio-track",element===row));
+          strip.querySelectorAll(".timeline-audio-label").forEach(element=>element.classList.toggle("active",element===label));
           clip.classList.add("active","dragging");
           clip.setPointerCapture(event.pointerId);
           clipDrag={pointerId:event.pointerId,startX:event.clientX,startOffset:Number(track.offsetFrames)||0,snapshotTaken:false};
@@ -2015,6 +2015,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
           activeTrackId=newId;
           markDirty(false,false);
           drawAudioWaveform();
+          renderFramesStrip();
           $("audioFileInput")?.click();
         };
         tabsBox.append(addBtn);
@@ -2387,6 +2388,7 @@ import type { StudioSelectionState } from "./domain/selection.ts";
     }
     if(e.button===1||(e.button===0&&(activeTool==="pan"||spaceDown))){
       e.preventDefault();
+      autoFitZoom=false;
       if(spaceDown)spaceUsedForPan=true;
       stage.setPointerCapture(e.pointerId);
       panDrag={startX:e.clientX,startY:e.clientY,startPanX:viewPanX,startPanY:viewPanY};
